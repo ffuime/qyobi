@@ -9,7 +9,7 @@ enum RootTab: Hashable {
 /// タブと画面遷移の状態。ディープリンクもここで受ける。
 ///
 /// - qyobi://            … アプリタブのトップ
-/// - qyobi://<アプリid>  … そのアプリを開く（例: qyobi://memo, qyobi://calendar）
+/// - qyobi://<アプリid>  … そのアプリを開く（例: qyobi://flicul）
 /// - qyobi://widgets     … ウィジェットタブ
 /// - qyobi://search?q=語 … 検索タブを語句入りで開く
 final class AppRouter: ObservableObject {

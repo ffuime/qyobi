@@ -1,19 +1,29 @@
 import SwiftUI
 
+/// アプリのアイコン。SF Symbolか、アセットカタログの画像。
+enum MiniAppIconSource: Hashable {
+    case symbol(String)
+    case image(String)
+}
+
 /// QYOBIに入っている小さなアプリ1つ分の情報。
 struct MiniApp: Identifiable, Hashable {
     let id: String
     let name: String
-    let symbol: String
+    let icon: MiniAppIconSource
     let keywords: [String]
 }
 
 /// アプリを増やすときはここに1件足し、`destination(for:)` と `widget(for:)` に画面を追加する。
-/// `id` はディープリンク（qyobi://<id>）にも使われる。
+/// `id` はディープリンク（qyobi://<id>）にも使われる。アプリの設定はそのアプリの中に置く。
 enum MiniAppRegistry {
     static let all: [MiniApp] = [
-        MiniApp(id: "memo", name: "メモ", symbol: "note.text", keywords: ["memo", "note", "めも"]),
-        MiniApp(id: "calendar", name: "カレンダー", symbol: "calendar", keywords: ["calendar", "かれんだー", "日付"]),
+        MiniApp(
+            id: "flicul",
+            name: "Flicul",
+            icon: .image("FliculIcon"),
+            keywords: ["flicul", "calculator", "電卓", "でんたく", "計算", "フリック"]
+        ),
     ]
 
     static func app(_ id: String) -> MiniApp? {
@@ -23,10 +33,8 @@ enum MiniAppRegistry {
     @ViewBuilder
     static func destination(for id: String) -> some View {
         switch id {
-        case "memo":
-            MemoView()
-        case "calendar":
-            CalendarMonthView()
+        case "flicul":
+            FliculView()
         default:
             ContentUnavailableView("アプリが見つかりません", systemImage: "questionmark.app")
         }
@@ -36,29 +44,38 @@ enum MiniAppRegistry {
     @ViewBuilder
     static func widget(for id: String) -> some View {
         switch id {
-        case "memo":
-            MemoWidget()
-        case "calendar":
-            CalendarWidget()
+        case "flicul":
+            FliculWidget()
         default:
             EmptyView()
         }
     }
 }
 
-/// 白黒反転する角丸アイコン。
+/// 角丸のアプリアイコン。SF Symbolのときは白黒反転する。
 struct MiniAppIcon: View {
     let app: MiniApp
     var size: CGFloat = 60
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-            .fill(Color.primary)
-            .frame(width: size, height: size)
-            .overlay {
-                Image(systemName: app.symbol)
-                    .font(.system(size: size * 0.44, weight: .medium))
-                    .foregroundStyle(Color(.systemBackground))
-            }
+        let shape = RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+        switch app.icon {
+        case .symbol(let name):
+            shape
+                .fill(Color.primary)
+                .frame(width: size, height: size)
+                .overlay {
+                    Image(systemName: name)
+                        .font(.system(size: size * 0.44, weight: .medium))
+                        .foregroundStyle(Color(.systemBackground))
+                }
+        case .image(let name):
+            Image(name)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+        }
     }
 }
