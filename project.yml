@@ -20,6 +20,8 @@ targets:
           - CFBundleURLName: com.ffuime.qyobi
             CFBundleURLSchemes:
               - qyobi
+        NSCameraUsageDescription: 写真を撮ったり書類をスキャンしたりして、メモに添付するために使います。
+        NSFaceIDUsageDescription: ロックしたメモを開くために使います。
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ffuime.qyobi

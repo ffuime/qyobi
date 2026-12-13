@@ -24,6 +24,12 @@ enum MiniAppRegistry {
             icon: .image("FliculIcon"),
             keywords: ["flicul", "calculator", "電卓", "でんたく", "計算", "フリック"]
         ),
+        MiniApp(
+            id: "memp",
+            name: "Memp",
+            icon: .image("MempIcon"),
+            keywords: ["memp", "memo", "note", "メモ", "めも", "ノート", "フォルダ"]
+        ),
     ]
 
     static func app(_ id: String) -> MiniApp? {
@@ -35,6 +41,8 @@ enum MiniAppRegistry {
         switch id {
         case "flicul":
             FliculView()
+        case "memp":
+            MempView()
         default:
             ContentUnavailableView("アプリが見つかりません", systemImage: "questionmark.app")
         }
@@ -46,6 +54,8 @@ enum MiniAppRegistry {
         switch id {
         case "flicul":
             FliculWidget()
+        case "memp":
+            MempWidget()
         default:
             EmptyView()
         }
