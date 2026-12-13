@@ -7,10 +7,6 @@ struct QYOBIApp: App {
     @StateObject private var router = AppRouter()
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
 
-    init() {
-        UINavigationController.installTabBarHiding()
-    }
-
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -43,11 +39,14 @@ struct RootView: View {
 }
 
 extension View {
-    /// アプリを標準のpush遷移で開く。アプリの中ではタブバーを出さない
-    /// （`hidesBottomBarWhenPushed` で、タブバーは前の画面と一緒にスライドする）。
+    /// アプリを標準のpush遷移で開く。タブバーは一番上の画面だけに出す。
+    /// 遷移のあいだはタブバーの写しが画面と一緒にスライドする（`TabBarTransition`）。
     func miniAppDestinations() -> some View {
-        navigationDestination(for: String.self) { id in
+        background(TabBarSnapshotSource().frame(width: 0, height: 0))
+        .navigationDestination(for: String.self) { id in
             MiniAppRegistry.destination(for: id)
+                .background(TabBarSlide().frame(width: 0, height: 0))
+                .toolbar(.hidden, for: .tabBar)
                 // 戻るボタンは出さない。戻るのは左端からのスワイプ
                 .navigationBarBackButtonHidden(true)
         }
@@ -63,34 +62,5 @@ extension UINavigationController: UIGestureRecognizerDelegate {
 
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         viewControllers.count > 1
-    }
-
-    /// 2画面目以降はタブバーを隠す。UIKit標準の隠し方なので、push／戻るスワイプのあいだ
-    /// タブバーは最初の画面に付いたまま一緒に動き、途中で消えない。
-    static func installTabBarHiding() {
-        guard !tabBarHidingInstalled else { return }
-        tabBarHidingInstalled = true
-        swap(#selector(pushViewController(_:animated:)), #selector(qyobi_pushViewController(_:animated:)))
-        swap(#selector(setViewControllers(_:animated:)), #selector(qyobi_setViewControllers(_:animated:)))
-    }
-
-    private static var tabBarHidingInstalled = false
-
-    private static func swap(_ original: Selector, _ replacement: Selector) {
-        guard let a = class_getInstanceMethod(UINavigationController.self, original),
-              let b = class_getInstanceMethod(UINavigationController.self, replacement) else { return }
-        method_exchangeImplementations(a, b)
-    }
-
-    @objc private func qyobi_pushViewController(_ viewController: UIViewController, animated: Bool) {
-        if !viewControllers.isEmpty { viewController.hidesBottomBarWhenPushed = true }
-        qyobi_pushViewController(viewController, animated: animated)
-    }
-
-    @objc private func qyobi_setViewControllers(_ controllers: [UIViewController], animated: Bool) {
-        for (index, controller) in controllers.enumerated() where index > 0 {
-            controller.hidesBottomBarWhenPushed = true
-        }
-        qyobi_setViewControllers(controllers, animated: animated)
     }
 }

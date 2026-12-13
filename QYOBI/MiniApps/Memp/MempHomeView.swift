@@ -80,8 +80,9 @@ struct MempListScreen: View {
                     .transition(.scale.combined(with: .opacity))
             }
         }
-        .navigationTitle(folderID.flatMap { store.folder($0)?.name } ?? "Memp")
-        .navigationBarTitleDisplayMode(.large)
+        // 一番上の画面にはタイトルを出さない（フォルダの中ではフォルダ名）
+        .navigationTitle(folderID.flatMap { store.folder($0)?.name } ?? "")
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "メモを検索")
         .modifier(MempToolbar(showGroup: true, showSingle: selecting, group: toolbarGroup, single: doneButton))
         .navigationDestination(item: $openNote) { id in
