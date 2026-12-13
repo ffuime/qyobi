@@ -19,17 +19,6 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $router.appsPath) {
             List {
-                // 大きいタイトルの位置にロゴを置く（スクロールすると一緒に流れる）
-                Section {
-                    HStack {
-                        Wordmark(height: 30)
-                        Spacer()
-                    }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 0))
-                    .listRowBackground(Color.clear)
-                    .moveDisabled(true)
-                    .accessibilityAddTraits(.isHeader)
-                }
                 if !store.favorites.isEmpty {
                     Section("お気に入り") {
                         ForEach(store.favoriteApps) { app in
@@ -193,7 +182,7 @@ private struct HomeToolbar: ViewModifier {
         }
     }
 
-    /// 通常: 並び替え・選択・設定 / 並び替え中: 完了・選択・設定 / 選択中: ★・★斜線・選択
+    /// 通常: 並び替え・選択・設定 / 並び替え中: 黒背景のチェックのみ / 選択中: ★・選択・★斜線
     /// モードが変わるたびにボタンを作り直し、グループ内のアイコンが消える不具合を避ける。
     @ViewBuilder
     private var buttons: some View {
@@ -202,24 +191,37 @@ private struct HomeToolbar: ViewModifier {
             Button("お気に入りに追加", systemImage: "star.fill") { onFavorite(true) }
                 .disabled(!hasSelection)
                 .id("favorite-on")
+            Button("選択を終了", systemImage: "checkmark.app.fill") { setMode(.normal) }
+                .id("select-on")
             Button("お気に入りから外す", systemImage: "star.slash.fill") { onFavorite(false) }
                 .disabled(!hasSelection)
                 .id("favorite-off")
         case .reorder:
-            Button("完了") { setMode(.normal) }
-                .fontWeight(.semibold)
+            doneButton
                 .id("reorder-done")
         case .normal:
             Button("並び替え", systemImage: "line.3.horizontal.decrease") { setMode(.reorder) }
                 .id("reorder")
-        }
-        Button("選択", systemImage: mode == .select ? "checkmark.app.fill" : "checkmark.app") {
-            setMode(mode == .select ? .normal : .select)
-        }
-        .id(mode == .select ? "select-on" : "select-off")
-        if mode != .select {
+            Button("選択", systemImage: "checkmark.app") { setMode(.select) }
+                .id("select-off")
             Button("設定", systemImage: "gearshape", action: onSettings)
                 .id("settings")
+        }
+    }
+
+    /// 並び替えを終える黒背景のボタン。
+    @ViewBuilder
+    private var doneButton: some View {
+        let button = Button("並び替えを終了", systemImage: "checkmark") { setMode(.normal) }
+            .tint(.black)
+            .foregroundStyle(.white)
+        if #available(iOS 26, *) {
+            button.buttonStyle(.glassProminent)
+        } else {
+            button
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.circle)
         }
     }
 
