@@ -66,14 +66,25 @@ struct FliculView: View {
                 .padding(.horizontal, 24)
 
             keypad
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                .padding(.bottom, insets.bottom + 12)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 40)
+                .padding(.bottom, insets.bottom + 16)
         }
+        // キー以外のどこでも、左にスワイプすると1文字消す（キーは自分のフリックが優先される）
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 20)
+                .onEnded { value in
+                    let t = value.translation
+                    guard t.width < -40, abs(t.width) > abs(t.height) else { return }
+                    model.backspace()
+                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                }
+        )
     }
 
     /// キーボードのすぐ上：薄く小さい計算式と、太く大きい結果。すべて右寄せ。
-    /// 長押しでクリア（計算は履歴に残る）、左フリックで1文字消す。
+    /// 長押しでクリア（計算は履歴に残る）。
     private var display: some View {
         VStack(alignment: .trailing, spacing: 4) {
             Text(model.expression.isEmpty ? " " : model.expression)
@@ -95,24 +106,15 @@ struct FliculView: View {
             withAnimation(.snappy) { model.clear() }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 20)
-                .onEnded { value in
-                    let t = value.translation
-                    guard t.width < -40, abs(t.width) > abs(t.height) else { return }
-                    model.backspace()
-                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-                }
-        )
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "クリア") { model.clear() }
         .accessibilityAction(named: "1文字消す") { model.backspace() }
     }
 
-    /// 上から 123 / 456 / 789 / 0(2つ分) .
+    /// 上から 123 / 456 / 789 / 0(2つ分) .　ボタンは正方形で、左右に余白ができる。
     /// 5：左 + ・上 × ・右 ÷ ・下 −　8：左 ( ・右 )
     private var keypad: some View {
-        Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+        Grid(horizontalSpacing: FlickKey.spacing, verticalSpacing: FlickKey.spacing) {
             GridRow {
                 key("1"); key("2"); key("3")
             }
@@ -127,14 +129,14 @@ struct FliculView: View {
                 key("9")
             }
             GridRow {
-                key("0").gridCellColumns(2)
+                key("0", columns: 2).gridCellColumns(2)
                 key(".")
             }
         }
     }
 
-    private func key(_ label: String, flicks: [FlickDirection: String] = [:]) -> some View {
-        FlickKey(label: label, flicks: flicks) { model.input($0) }
+    private func key(_ label: String, flicks: [FlickDirection: String] = [:], columns: Int = 1) -> some View {
+        FlickKey(label: label, flicks: flicks, columns: columns) { model.input($0) }
     }
 
     // MARK: - サイドバー

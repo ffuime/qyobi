@@ -13,15 +13,6 @@ enum FlickDirection: CaseIterable, Hashable {
         }
     }
 
-    var hintAlignment: Alignment {
-        switch self {
-        case .left: .leading
-        case .up: .top
-        case .right: .trailing
-        case .down: .bottom
-        }
-    }
-
     static func dominant(_ t: CGSize) -> FlickDirection {
         if abs(t.width) > abs(t.height) {
             return t.width < 0 ? .left : .right
@@ -32,27 +23,41 @@ enum FlickDirection: CaseIterable, Hashable {
 
 /// フリックで別の記号も打てるLiquidボタン。
 /// フリックすると、ボタンから液体の粒がちぎれるように記号の泡が飛び出す。
+/// 指を離しすぎると入力を取り消す。
 struct FlickKey: View {
+    /// 基本の大きさ。ボタンは1辺がこの長さの正方形（0は2つ分の幅）。
+    static let size: CGFloat = 74
+    static let spacing: CGFloat = 14
+
     let label: String
     var flicks: [FlickDirection: String] = [:]
+    /// 何列分の幅か（0キーは2）。文字は1列目の中央に置く。
+    var columns = 1
     let onInput: (String) -> Void
 
     @State private var bubbleOffset: CGSize = .zero
     @State private var direction: FlickDirection?
     @State private var isPressed = false
+    @State private var isCancelled = false
 
+    /// これ以上動かすとフリックになる距離
     private let threshold: CGFloat = 22
-    private let maxTravel: CGFloat = 70
-    private let bubbleSize: CGFloat = 54
-    private let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+    /// 泡が飛び出す最大の距離
+    private let maxTravel: CGFloat = 120
+    /// ここより離れると入力を取り消す距離
+    private let cancelDistance: CGFloat = 170
+    private let bubbleSize: CGFloat = 58
+
+    private var width: CGFloat {
+        Self.size * CGFloat(columns) + Self.spacing * CGFloat(columns - 1)
+    }
 
     var body: some View {
         keyVisual
-            .frame(maxWidth: .infinity)
-            .frame(height: 74)
-            .scaleEffect(isPressed && direction == nil ? 0.96 : 1)
+            .frame(width: width, height: Self.size)
+            .scaleEffect(isPressed && direction == nil && !isCancelled ? 0.94 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isPressed)
-            .contentShape(shape)
+            .contentShape(Capsule())
             .gesture(dragGesture)
             .zIndex(direction == nil ? 0 : 1)
             .accessibilityElement()
@@ -67,11 +72,10 @@ struct FlickKey: View {
     private var keyVisual: some View {
         if #available(iOS 26, *) {
             // 同じコンテナの中のガラスは近いと溶け合い、離れるとちぎれる。
-            GlassEffectContainer(spacing: 36) {
+            GlassEffectContainer(spacing: 40) {
                 ZStack {
                     keyFace
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .glassEffect(.regular.interactive(), in: shape)
+                        .glassEffect(.regular.interactive(), in: .capsule)
                     if !flicks.isEmpty {
                         bubbleFace
                             .frame(width: bubbleSize, height: bubbleSize)
@@ -83,9 +87,8 @@ struct FlickKey: View {
         } else {
             ZStack {
                 keyFace
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.regularMaterial, in: shape)
-                    .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
                 if !flicks.isEmpty && direction != nil {
                     bubbleFace
                         .frame(width: bubbleSize, height: bubbleSize)
@@ -99,25 +102,17 @@ struct FlickKey: View {
     }
 
     private var keyFace: some View {
-        ZStack {
-            Text(label)
-                .font(.system(size: 30, weight: .medium, design: .rounded))
-                .opacity(direction == nil ? 1 : 0.35)
-            ForEach(Array(flicks.keys), id: \.self) { dir in
-                Text(flicks[dir] ?? "")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundStyle(direction == dir ? .primary : .secondary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: dir.hintAlignment)
-            }
-        }
-        .foregroundStyle(.primary)
+        Text(label)
+            .font(.system(size: 32, weight: .medium, design: .rounded))
+            .foregroundStyle(.primary)
+            .opacity(direction == nil ? 1 : 0.35)
+            .frame(width: Self.size, height: Self.size)
+            .frame(width: width, alignment: .leading)
     }
 
     private var bubbleFace: some View {
         Text(direction.flatMap { flicks[$0] } ?? "")
-            .font(.system(size: 26, weight: .semibold, design: .rounded))
+            .font(.system(size: 28, weight: .semibold, design: .rounded))
             .foregroundStyle(.primary)
             .opacity(direction == nil ? 0 : 1)
     }
@@ -132,13 +127,27 @@ struct FlickKey: View {
                 let distance = hypot(t.width, t.height)
                 let dir = FlickDirection.dominant(t)
 
+                // 離れすぎたら取り消し。泡は吸い込まれて戻る
+                if distance > cancelDistance {
+                    if !isCancelled {
+                        isCancelled = true
+                        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) {
+                            direction = nil
+                            bubbleOffset = .zero
+                        }
+                    }
+                    return
+                }
+                isCancelled = false
+
                 if distance > threshold, flicks[dir] != nil {
                     if direction != dir {
                         UISelectionFeedbackGenerator().selectionChanged()
                     }
                     let along = dir.unit.width * t.width + dir.unit.height * t.height
                     let travel = min(max(along, 0), maxTravel)
-                    withAnimation(.interactiveSpring(response: 0.25, dampingFraction: 0.75)) {
+                    withAnimation(.interactiveSpring(response: 0.22, dampingFraction: 0.75)) {
                         direction = dir
                         bubbleOffset = CGSize(width: dir.unit.width * travel, height: dir.unit.height * travel)
                     }
@@ -151,14 +160,17 @@ struct FlickKey: View {
             }
             .onEnded { value in
                 let distance = hypot(value.translation.width, value.translation.height)
-                if let dir = direction, let symbol = flicks[dir] {
-                    onInput(symbol)
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                } else if distance < threshold * 2 {
-                    onInput(label)
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                if !isCancelled {
+                    if let dir = direction, let symbol = flicks[dir] {
+                        onInput(symbol)
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    } else if distance < 44 {
+                        onInput(label)
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
                 }
                 isPressed = false
+                isCancelled = false
                 // 泡がボタンに吸い込まれて戻る
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) {
                     direction = nil
