@@ -17,7 +17,7 @@ struct HomeView: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 4)
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $router.appsPath) {
             // グリッドをListの行に入れると長押しで行ごと持ち上がるため、
             // 全体はScrollViewにして、お気に入りだけ高さ固定のListを埋め込む。
             ScrollView {
@@ -51,6 +51,7 @@ struct HomeView: View {
                 onFavorite: applyFavorite,
                 onSettings: { showSettings = true }
             ))
+            .miniAppDestinations()
             .sheet(isPresented: $showSettings) {
                 PortalSettingsView()
             }

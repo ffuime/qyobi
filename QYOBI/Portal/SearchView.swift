@@ -16,7 +16,7 @@ struct SearchView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $router.searchPath) {
             List(results) { app in
                 Button { router.open(app.id) } label: {
                     HStack(spacing: 12) {
@@ -43,6 +43,7 @@ struct SearchView: View {
             }
             .navigationTitle("検索")
             .searchable(text: $router.searchQuery, prompt: "アプリを検索")
+            .miniAppDestinations()
         }
     }
 }

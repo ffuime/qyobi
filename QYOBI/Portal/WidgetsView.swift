@@ -6,7 +6,7 @@ struct WidgetsView: View {
     @EnvironmentObject private var router: AppRouter
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $router.widgetsPath) {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     ForEach(store.orderedApps) { app in
@@ -21,6 +21,7 @@ struct WidgetsView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("ウィジェット")
+            .miniAppDestinations()
         }
     }
 }

@@ -46,7 +46,8 @@ struct FliculView: View {
             .background(Color(.secondarySystemBackground))
             .ignoresSafeArea()
         }
-        // QYOBI共通のツールバーに履歴ボタンを足す（×は共通側にある）
+        // 標準のナビゲーションバー：左上に戻るボタンと履歴ボタン
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button("履歴", systemImage: "clock.arrow.circlepath") {
@@ -60,7 +61,7 @@ struct FliculView: View {
 
     private func calculator(insets: EdgeInsets) -> some View {
         VStack(spacing: 0) {
-            // 共通ツールバーの下から
+            // ナビゲーションバーの下から
             Color.clear.frame(height: insets.top)
 
             // 計算式より上の空きエリア：左右にスライドするとカーソルが動く
