@@ -7,10 +7,6 @@ struct QYOBIApp: App {
     @StateObject private var router = AppRouter()
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
 
-    init() {
-        TabBarTransition.install()
-    }
-
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -43,8 +39,7 @@ struct RootView: View {
 }
 
 extension View {
-    /// アプリを標準のpush遷移で開く。タブバーは一番上の画面だけに出す。
-    /// 遷移のあいだはタブバーの写しが画面と一緒にスライドする（`TabBarTransition`）。
+    /// アプリを標準のpush遷移で開く。アプリの中ではタブバーを出さない。
     func miniAppDestinations() -> some View {
         navigationDestination(for: String.self) { id in
             MiniAppRegistry.destination(for: id)
