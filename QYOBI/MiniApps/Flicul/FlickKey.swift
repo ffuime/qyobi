@@ -45,9 +45,9 @@ struct FlickKey: View {
     /// これ以上動かすとフリックになる距離
     private let threshold: CGFloat = 22
     /// 泡が飛び出す最大の距離
-    private let maxTravel: CGFloat = 120
+    private let maxTravel: CGFloat = 80
     /// ここより離れると入力を取り消す距離
-    private let cancelDistance: CGFloat = 170
+    private let cancelDistance: CGFloat = 160
     private let bubbleSize: CGFloat = 58
 
     private var width: CGFloat {
