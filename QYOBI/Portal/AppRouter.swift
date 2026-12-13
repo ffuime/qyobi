@@ -6,7 +6,7 @@ enum RootTab: Hashable {
     case search
 }
 
-/// タブと、各タブのナビゲーション（開いているアプリ）の状態。ディープリンクもここで受ける。
+/// タブと、開いているアプリの状態。ディープリンクもここで受ける。
 ///
 /// - qyobi://            … アプリタブのトップ
 /// - qyobi://<アプリid>  … そのアプリを開く（例: qyobi://flicul）
@@ -16,24 +16,18 @@ final class AppRouter: ObservableObject {
     static let scheme = "qyobi"
 
     @Published var tab: RootTab = .apps
-    /// タブごとのナビゲーション。アプリは標準のpush遷移で開く。
-    @Published var appsPath: [String] = []
-    @Published var widgetsPath: [String] = []
-    @Published var searchPath: [String] = []
+    /// 開いているアプリ。タブの上に標準のpush遷移で重なる（どのタブから開いても同じ）。
+    @Published var path: [String] = []
     @Published var searchQuery = ""
 
     static func link(for appID: String) -> URL {
         URL(string: "\(scheme)://\(appID)")!
     }
 
-    /// いまのタブでアプリを開く（push）。
+    /// アプリを開く（push）。戻ると開いたときのタブに戻る。
     func open(_ appID: String) {
         guard MiniAppRegistry.app(appID) != nil else { return }
-        switch tab {
-        case .apps: appsPath.append(appID)
-        case .widgets: widgetsPath.append(appID)
-        case .search: searchPath.append(appID)
-        }
+        path.append(appID)
     }
 
     func handle(_ url: URL) {
@@ -43,19 +37,19 @@ final class AppRouter: ObservableObject {
         switch target {
         case "", "home", "apps":
             tab = .apps
-            appsPath = []
+            path = []
         case "widgets":
             tab = .widgets
-            widgetsPath = []
+            path = []
         case "search":
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
             searchQuery = components?.queryItems?.first { $0.name == "q" }?.value ?? ""
             tab = .search
-            searchPath = []
+            path = []
         default:
             guard MiniAppRegistry.app(target) != nil else { return }
             tab = .apps
-            appsPath = [target]
+            path = [target]
         }
     }
 }

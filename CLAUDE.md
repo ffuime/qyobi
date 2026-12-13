@@ -18,7 +18,7 @@ PCがなくても（claude.ai/code のクラウドセッションなどから）
 - XcodeGen：`project.yml` からプロジェクトとInfo.plistを作る（どちらもgitに入れない）。権限の説明文などは `project.yml` の `info.properties` に書く
 - `QYOBI/App` 起動とタブ、`QYOBI/Portal` ホーム・ウィジェット・検索・設定、`QYOBI/MiniApps/<アプリ>` 各ミニアプリ
 - アプリを足すとき：`QYOBI/Portal/MiniApp.swift` の `MiniAppRegistry` に1件と、`destination(for:)`・`widget(for:)` に画面を追加。アイコンは `Assets.xcassets/<名前>Icon.imageset`
-- アプリは各タブのNavigationStackに標準のpush遷移で開く。アプリの中ではタブバーと戻るボタンを隠し、左端スワイプで戻る（`QYOBIApp.swift` の `miniAppDestinations`）
+- ナビゲーションはTabViewの外に1つ（`QYOBIApp.swift` の `RootView`、`AppRouter.path`）。アプリはタブバーごと覆うpush遷移で開き、タブバーはトップと一緒にスライドする（`.toolbar(.hidden, for: .tabBar)` や写しの仕組みは使わない）。各タブは自分のNavigationStackでタイトル・ツールバーを出す。アプリの中では戻るボタンを隠し、左端スワイプで戻る
 - 各アプリの設定はそのアプリの中に置く
 
 ## UIの好み

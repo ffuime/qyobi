@@ -7,11 +7,6 @@ struct QYOBIApp: App {
     @StateObject private var router = AppRouter()
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
 
-    init() {
-        // 遷移のあいだタブバーの写しをスライドさせる（TabBarTransition.swift）
-        TabBarTransition.install()
-    }
-
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -24,34 +19,34 @@ struct QYOBIApp: App {
     }
 }
 
+/// 重なり順は下から「トップ（タブとタブバー）→ アプリ」。
+/// ナビゲーションをTabViewの外に置き、アプリはタブバーごと覆うように標準のpush遷移で開く。
+/// タブバーはトップの画面と一緒にスライドして出入りする（隠す処理はしない）。
 struct RootView: View {
     @EnvironmentObject private var router: AppRouter
 
     var body: some View {
-        TabView(selection: $router.tab) {
-            Tab("アプリ", systemImage: "circle.grid.cross.fill", value: RootTab.apps) {
-                HomeView()
+        NavigationStack(path: $router.path) {
+            TabView(selection: $router.tab) {
+                Tab("アプリ", systemImage: "circle.grid.cross.fill", value: RootTab.apps) {
+                    HomeView()
+                }
+                Tab("ウィジェット", systemImage: "square.text.square.fill", value: RootTab.widgets) {
+                    WidgetsView()
+                }
+                Tab("検索", systemImage: "magnifyingglass", value: RootTab.search, role: .search) {
+                    SearchView()
+                }
             }
-            Tab("ウィジェット", systemImage: "square.text.square.fill", value: RootTab.widgets) {
-                WidgetsView()
-            }
-            Tab("検索", systemImage: "magnifyingglass", value: RootTab.search, role: .search) {
-                SearchView()
+            // タイトルやツールバーは各タブが自分のナビゲーションバーに出す
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: String.self) { id in
+                MiniAppRegistry.destination(for: id)
+                    // 戻るボタンは出さない。戻るのは左端からのスワイプ
+                    .navigationBarBackButtonHidden(true)
             }
         }
         .tint(.primary)
-    }
-}
-
-extension View {
-    /// アプリを標準のpush遷移で開く。アプリの中ではタブバーを出さない。
-    func miniAppDestinations() -> some View {
-        navigationDestination(for: String.self) { id in
-            MiniAppRegistry.destination(for: id)
-                .toolbar(.hidden, for: .tabBar)
-                // 戻るボタンは出さない。戻るのは左端からのスワイプ
-                .navigationBarBackButtonHidden(true)
-        }
     }
 }
 
