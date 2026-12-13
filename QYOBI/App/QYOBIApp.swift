@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct QYOBIApp: App {
@@ -43,6 +44,20 @@ extension View {
         navigationDestination(for: String.self) { id in
             MiniAppRegistry.destination(for: id)
                 .toolbar(.hidden, for: .tabBar)
+                // 戻るボタンは出さない。戻るのは左端からのスワイプ
+                .navigationBarBackButtonHidden(true)
         }
+    }
+}
+
+/// 戻るボタンを隠すと左端スワイプの「戻る」も止まるので、前の画面があるときは効くようにする。
+extension UINavigationController: UIGestureRecognizerDelegate {
+    override open func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        viewControllers.count > 1
     }
 }
