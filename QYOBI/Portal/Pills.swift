@@ -1,28 +1,15 @@
 import SwiftUI
 
-/// ツールバーに並べるピルたち。iOS 26はLiquid Glass、それ以前はマテリアルのカプセル。
+/// 複数のボタンを1つのカプセルにまとめたツールバーのピル。
+/// iOS 26はLiquid Glass、それ以前はマテリアルのカプセル。
 /// ネイティブのToolbarItemGroupは中身が切り替わると項目が消える不具合があるため、
 /// 1つのToolbarItemの中に自前で並べる。
-struct PillBar<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        if #available(iOS 26, *) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) { content }
-            }
-        } else {
-            HStack(spacing: 8) { content }
-        }
-    }
-}
-
 struct Pill<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        let row = HStack(spacing: 0) { content }
-            .padding(.horizontal, 4)
+        let row = HStack(spacing: 2) { content }
+            .padding(.horizontal, 6)
             .frame(height: 40)
         if #available(iOS 26, *) {
             row.glassEffect(.regular.interactive(), in: .capsule)
@@ -73,14 +60,16 @@ struct PillTextButton: View {
     }
 }
 
-/// ホーム左上に置くQYOBIのロゴ。
+/// ホームのタイトル位置に置くQYOBIのロゴ。
 struct Wordmark: View {
+    var height: CGFloat = 24
+
     var body: some View {
         Image("Wordmark")
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .frame(height: 24)
+            .frame(height: height)
             .foregroundStyle(.primary)
             .accessibilityLabel("QYOBI")
     }

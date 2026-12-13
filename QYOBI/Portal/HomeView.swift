@@ -19,6 +19,17 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $router.appsPath) {
             List {
+                // 大きいタイトルの位置にロゴを置く（スクロールすると一緒に流れる）
+                Section {
+                    HStack {
+                        Wordmark(height: 30)
+                        Spacer()
+                    }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .moveDisabled(true)
+                    .accessibilityAddTraits(.isHeader)
+                }
                 if !store.favorites.isEmpty {
                     Section("お気に入り") {
                         ForEach(store.favoriteApps) { app in
@@ -178,42 +189,37 @@ private struct HomeToolbar: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
             content.toolbar {
-                ToolbarItem(placement: .topBarLeading) { Wordmark() }
-                    .sharedBackgroundVisibility(.hidden)
-                ToolbarItem(placement: .topBarTrailing) { pills }
+                ToolbarItem(placement: .topBarTrailing) { pill }
                     .sharedBackgroundVisibility(.hidden)
             }
         } else {
             content.toolbar {
-                ToolbarItem(placement: .topBarLeading) { Wordmark() }
-                ToolbarItem(placement: .topBarTrailing) { pills }
+                ToolbarItem(placement: .topBarTrailing) { pill }
             }
         }
     }
 
-    private var pills: some View {
-        PillBar {
-            Pill {
-                switch mode {
-                case .select:
-                    PillButton(title: "お気に入りに追加", symbol: "star.fill", isEnabled: hasSelection) {
-                        onFavorite(true)
-                    }
-                    PillButton(title: "お気に入りから外す", symbol: "star.slash.fill", isEnabled: hasSelection) {
-                        onFavorite(false)
-                    }
-                case .reorder:
-                    PillTextButton(title: "完了") { setMode(.normal) }
-                case .normal:
-                    PillButton(title: "並び替え", symbol: "line.3.horizontal.decrease") { setMode(.reorder) }
+    /// ボタンをすべて1つのカプセルにまとめる。
+    /// 通常: 並び替え・選択・設定 / 並び替え中: 完了・選択・設定 / 選択中: ★・★斜線・選択
+    private var pill: some View {
+        Pill {
+            switch mode {
+            case .select:
+                PillButton(title: "お気に入りに追加", symbol: "star.fill", isEnabled: hasSelection) {
+                    onFavorite(true)
                 }
-            }
-            Pill {
-                PillButton(title: "選択", symbol: mode == .select ? "checkmark.app.fill" : "checkmark.app") {
-                    setMode(mode == .select ? .normal : .select)
+                PillButton(title: "お気に入りから外す", symbol: "star.slash.fill", isEnabled: hasSelection) {
+                    onFavorite(false)
                 }
+            case .reorder:
+                PillTextButton(title: "完了") { setMode(.normal) }
+            case .normal:
+                PillButton(title: "並び替え", symbol: "line.3.horizontal.decrease") { setMode(.reorder) }
             }
-            Pill {
+            PillButton(title: "選択", symbol: mode == .select ? "checkmark.app.fill" : "checkmark.app") {
+                setMode(mode == .select ? .normal : .select)
+            }
+            if mode != .select {
                 PillButton(title: "設定", symbol: "gearshape", action: onSettings)
             }
         }

@@ -69,10 +69,11 @@ struct PortalSettingsView: View {
                 Section("テーマ") {
                     Picker("テーマ", selection: $theme) {
                         ForEach(AppTheme.allCases) { theme in
-                            Label(theme.title, systemImage: theme.symbol).tag(theme)
+                            // セグメントでアイコンと文字を両方出すため、Textに画像を埋め込む
+                            Text("\(Image(systemName: theme.symbol)) \(theme.title)").tag(theme)
                         }
                     }
-                    .pickerStyle(.inline)
+                    .pickerStyle(.segmented)
                     .labelsHidden()
                 }
                 Section {
