@@ -18,33 +18,32 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $router.appsPath) {
-            List {
-                if !store.favorites.isEmpty {
-                    Section("お気に入り") {
-                        ForEach(store.favoriteApps) { app in
-                            favoriteRow(app)
+            // グリッドをListの行に入れると長押しで行ごと持ち上がるため、
+            // 全体はScrollViewにして、お気に入りだけ高さ固定のListを埋め込む。
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    if !store.favorites.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            sectionHeader("お気に入り")
+                            favoritesList
                         }
-                        .onMove { from, to in
-                            store.favorites.move(fromOffsets: from, toOffset: to)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        sectionHeader("すべてのアプリ")
+                        LazyVGrid(columns: columns, spacing: 20) {
+                            ForEach(store.orderedApps) { app in
+                                gridTile(app)
+                                    .jiggle(mode == .reorder)
+                                    .reorderable(mode == .reorder, section: .grid, id: app.id,
+                                                 items: $store.order, dragging: $dragging)
+                            }
                         }
                     }
                 }
-                Section("すべてのアプリ") {
-                    LazyVGrid(columns: columns, spacing: 20) {
-                        ForEach(store.orderedApps) { app in
-                            gridTile(app)
-                                .jiggle(mode == .reorder)
-                                .reorderable(mode == .reorder, section: .grid, id: app.id,
-                                             items: $store.order, dragging: $dragging)
-                        }
-                    }
-                    .padding(.vertical, 8)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                    .listRowBackground(Color.clear)
-                    .moveDisabled(true)
-                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
             }
-            .environment(\.editMode, .constant(mode == .reorder ? .active : .inactive))
+            .background(Color(.systemGroupedBackground))
             .navigationBarTitleDisplayMode(.inline)
             .modifier(HomeToolbar(
                 mode: $mode,
@@ -69,12 +68,47 @@ struct HomeView: View {
 
     // MARK: - お気に入り（ネイティブのリスト並び替え）
 
+    private let favoriteRowHeight: CGFloat = 52
+
+    private var favoritesList: some View {
+        List {
+            ForEach(store.favoriteApps) { app in
+                favoriteRow(app)
+                    .frame(height: favoriteRowHeight)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .listRowBackground(Color(.secondarySystemGroupedBackground))
+                    .listRowSeparator(.hidden, edges: .top)
+                    .listRowSeparator(app.id == store.favorites.last ? .hidden : .visible, edges: .bottom)
+            }
+            .onMove { from, to in
+                store.favorites.move(fromOffsets: from, toOffset: to)
+            }
+        }
+        .listStyle(.plain)
+        .scrollDisabled(true)
+        .scrollContentBackground(.hidden)
+        .contentMargins(.vertical, 0, for: .scrollContent)
+        .environment(\.defaultMinListRowHeight, favoriteRowHeight)
+        .environment(\.editMode, .constant(mode == .reorder ? .active : .inactive))
+        .frame(height: CGFloat(store.favorites.count) * favoriteRowHeight)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 16)
+    }
+
+
     private func favoriteRow(_ app: MiniApp) -> some View {
         Button { tap(app.id) } label: {
             HStack(spacing: 12) {
                 MiniAppIcon(app: app, size: 32)
                 Text(app.name)
                     .foregroundStyle(.primary)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 Spacer()
                 switch mode {
                 case .normal:

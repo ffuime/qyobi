@@ -83,7 +83,7 @@ struct PortalSettingsView: View {
             .navigationTitle("設定")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button("閉じる", systemImage: "xmark") { dismiss() }
                 }
             }
@@ -103,7 +103,7 @@ struct MiniAppSettingsSheet<Content: View>: View {
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .topBarLeading) {
                         Button("閉じる", systemImage: "xmark") { dismiss() }
                     }
                 }
