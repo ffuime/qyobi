@@ -2,7 +2,9 @@ import SwiftUI
 
 struct SearchView: View {
     @EnvironmentObject private var store: PortalStore
-    @State private var query = ""
+    @EnvironmentObject private var router: AppRouter
+
+    private var query: String { router.searchQuery }
 
     private var results: [MiniApp] {
         let apps = store.orderedApps
@@ -34,7 +36,7 @@ struct SearchView: View {
                 }
             }
             .navigationTitle("検索")
-            .searchable(text: $query, prompt: "アプリを検索")
+            .searchable(text: $router.searchQuery, prompt: "アプリを検索")
             .navigationDestination(for: String.self) { id in
                 MiniAppRegistry.destination(for: id)
             }

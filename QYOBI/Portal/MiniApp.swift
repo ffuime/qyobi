@@ -8,7 +8,8 @@ struct MiniApp: Identifiable, Hashable {
     let keywords: [String]
 }
 
-/// アプリを増やすときはここに1件足し、`destination(for:)` に画面を追加する。
+/// アプリを増やすときはここに1件足し、`destination(for:)` と `widget(for:)` に画面を追加する。
+/// `id` はディープリンク（qyobi://<id>）にも使われる。
 enum MiniAppRegistry {
     static let all: [MiniApp] = [
         MiniApp(id: "memo", name: "メモ", symbol: "note.text", keywords: ["memo", "note", "めも"]),
@@ -28,6 +29,19 @@ enum MiniAppRegistry {
             CalendarMonthView()
         default:
             ContentUnavailableView("アプリが見つかりません", systemImage: "questionmark.app")
+        }
+    }
+
+    /// ウィジェットタブに出す要約。
+    @ViewBuilder
+    static func widget(for id: String) -> some View {
+        switch id {
+        case "memo":
+            MemoWidget()
+        case "calendar":
+            CalendarWidget()
+        default:
+            EmptyView()
         }
     }
 }

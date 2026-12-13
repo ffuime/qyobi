@@ -16,4 +16,15 @@ Xcodeプロジェクトは [XcodeGen](https://github.com/yonaskolb/XcodeGen) で
 ## アプリを追加するには
 
 1. `QYOBI/MiniApps/` に画面を作る
-2. `QYOBI/Portal/MiniApp.swift` の `MiniAppRegistry.all` に1件追加し、`destination(for:)` に画面をつなぐ
+2. `QYOBI/Portal/MiniApp.swift` の `MiniAppRegistry.all` に1件追加し、`destination(for:)` と `widget(for:)` に画面をつなぐ。アプリの設定はそのアプリの中に置く
+
+## ディープリンク
+
+| URL | 動作 |
+| --- | --- |
+| `qyobi://` | アプリタブのトップ |
+| `qyobi://<アプリid>` | そのアプリを開く（`qyobi://memo`, `qyobi://calendar`） |
+| `qyobi://widgets` | ウィジェットタブ |
+| `qyobi://search?q=語句` | 検索タブを語句入りで開く |
+
+ホームのアイコン長押し →「リンクをコピー」でも取得できる。
