@@ -7,6 +7,10 @@ struct QYOBIApp: App {
     @StateObject private var router = AppRouter()
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
 
+    init() {
+        TabBarTransition.install()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -42,10 +46,8 @@ extension View {
     /// アプリを標準のpush遷移で開く。タブバーは一番上の画面だけに出す。
     /// 遷移のあいだはタブバーの写しが画面と一緒にスライドする（`TabBarTransition`）。
     func miniAppDestinations() -> some View {
-        background(TabBarSnapshotSource().frame(width: 0, height: 0))
-        .navigationDestination(for: String.self) { id in
+        navigationDestination(for: String.self) { id in
             MiniAppRegistry.destination(for: id)
-                .background(TabBarSlide().frame(width: 0, height: 0))
                 .toolbar(.hidden, for: .tabBar)
                 // 戻るボタンは出さない。戻るのは左端からのスワイプ
                 .navigationBarBackButtonHidden(true)
