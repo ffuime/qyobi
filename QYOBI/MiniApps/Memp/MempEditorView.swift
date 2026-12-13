@@ -26,6 +26,8 @@ struct MempEditorView: View {
         let dark = isDark(note)
 
         MempTextView(controller: controller, style: note?.theme == nil ? .unspecified : (dark ? .dark : .light))
+            // キーボードで縮めない（ツールキットの後ろにも文字を出す）
+            .ignoresSafeArea(.keyboard, edges: .bottom)
             .background(Color(.systemBackground).ignoresSafeArea())
             // メモごとのテーマ：ツールバーやメニュー、キーボードまでそろえる
             .preferredColorScheme(note?.theme == nil ? nil : (dark ? .dark : .light))

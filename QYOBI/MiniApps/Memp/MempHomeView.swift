@@ -63,11 +63,15 @@ struct MempListScreen: View {
         .contentMargins(.bottom, 100, for: .scrollContent)
         .overlay {
             if sections.isEmpty && folders.isEmpty {
-                if query.isEmpty {
-                    ContentUnavailableView("メモがありません", systemImage: "note.text", description: Text("右下のボタンで新しいメモを作れます。"))
-                } else {
-                    ContentUnavailableView.search(text: query)
+                Group {
+                    if query.isEmpty {
+                        ContentUnavailableView("メモがありません", systemImage: "note.text", description: Text("右下のボタンで新しいメモを作れます。"))
+                    } else {
+                        ContentUnavailableView.search(text: query)
+                    }
                 }
+                // 上の検索欄の操作をふさがない
+                .allowsHitTesting(false)
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -76,9 +80,9 @@ struct MempListScreen: View {
                     .transition(.scale.combined(with: .opacity))
             }
         }
-        .navigationTitle(folderID.flatMap { store.folder($0)?.name } ?? "Memp")
-        .navigationBarTitleDisplayMode(.large)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "メモを検索")
+        // タイトルと検索欄は画面の中身に置き、戻るスワイプのときも一緒に動くようにする
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .modifier(MempToolbar(showGroup: true, showSingle: selecting, group: toolbarGroup, single: doneButton))
         .navigationDestination(item: $openNote) { id in
             MempEditorView(noteID: id)
@@ -110,6 +114,12 @@ struct MempListScreen: View {
 
     private func listContent(_ sections: [MempSection], folders: [MempFolder]) -> some View {
         List {
+            Section {
+                header
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 8, trailing: 4))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             if !folders.isEmpty {
                 Section("フォルダ") {
                     ForEach(folders) { folderRow($0) }
@@ -159,6 +169,8 @@ struct MempListScreen: View {
     private func gridContent(_ sections: [MempSection], folders: [MempFolder]) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                header
+                    .padding(.horizontal, 4)
                 if !folders.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         sectionHeader("フォルダ")
@@ -182,6 +194,18 @@ struct MempListScreen: View {
             .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// 大きなタイトルと検索欄（スクロールすると一緒に隠れる）
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(folderID.flatMap { store.folder($0)?.name } ?? "Memp")
+                .font(.largeTitle.weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+            MempSearchField(text: $query)
+        }
     }
 
     private func sectionHeader(_ title: String) -> some View {
@@ -460,6 +484,38 @@ struct MempDeleteLabel: View {
                 Image(systemName: "trash.fill")
             }
         }
+    }
+}
+
+/// 画面の中に置く検索欄
+struct MempSearchField: View {
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("メモを検索", text: $text)
+                .focused($focused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("検索語を消去")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background(Color(.tertiarySystemFill), in: Capsule())
+        .contentShape(Capsule())
+        .onTapGesture { focused = true }
     }
 }
 

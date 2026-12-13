@@ -400,30 +400,73 @@ enum MempText {
 
     // MARK: 段落（インデントとリストのぶら下げ）
 
-    /// 折り返した行がリストの記号の後ろにそろうようにする。
+    /// リストの段落の形を整える。
+    /// - 番号付きリストは、同じインデントで続く項目ごとに番号の領域を確保する（いちばん長い番号の幅に合わせて広がる）
+    /// - 番号はその領域の中で右揃え、本文はいつも同じ位置から始まる
+    /// - 折り返した2行目以降も本文の開始位置にそろう
     static func applyParagraphStyles(_ storage: NSTextStorage) {
         let ns = storage.string as NSString
         guard ns.length > 0 else { return }
-        storage.beginEditing()
+
+        struct LineInfo {
+            let line: NSRange
+            let prefix: MempLinePrefix
+            let markerWidth: CGFloat
+            let group: Int
+        }
+        var infos: [LineInfo] = []
+        var groupWidth: [Int: CGFloat] = [:]
+        var openGroups: [Int: Int] = [:]
+        var nextGroup = 0
+
         for line in lineRanges(ns) {
-            let full = ns.paragraphRange(for: NSRange(location: line.location, length: 0))
-            guard full.length > 0 else { continue }
             let p = prefix(in: storage, line: line)
-            var markerWidth: CGFloat = 0
-            if p.kind != nil {
+            var width: CGFloat = 0
+            var group = -1
+            if let kind = p.kind {
                 let marker = NSRange(location: line.location + p.tabs, length: p.length - p.tabs)
-                markerWidth = ceil(storage.attributedSubstring(from: marker).size().width)
+                width = ceil(storage.attributedSubstring(from: marker).size().width)
+                openGroups = openGroups.filter { $0.key <= p.tabs }
+                if kind == .number {
+                    if let g = openGroups[p.tabs] {
+                        group = g
+                    } else {
+                        group = nextGroup
+                        nextGroup += 1
+                        openGroups[p.tabs] = group
+                    }
+                    groupWidth[group] = max(groupWidth[group] ?? 0, width)
+                } else {
+                    openGroups[p.tabs] = nil
+                }
+            } else {
+                openGroups = [:]
             }
-            let head = CGFloat(p.tabs) * tabWidth + markerWidth
-            if let current = storage.attribute(.paragraphStyle, at: full.location, effectiveRange: nil) as? NSParagraphStyle,
-               current.headIndent == head, current.defaultTabInterval == tabWidth, current.tabStops.isEmpty {
-                continue
+            infos.append(LineInfo(line: line, prefix: p, markerWidth: width, group: group))
+        }
+
+        storage.beginEditing()
+        for info in infos {
+            let full = ns.paragraphRange(for: NSRange(location: info.line.location, length: 0))
+            guard full.length > 0 else { continue }
+            let base = CGFloat(info.prefix.tabs) * tabWidth
+            var area = info.markerWidth
+            var shift: CGFloat = 0
+            if info.group >= 0, let widest = groupWidth[info.group] {
+                area = widest
+                shift = widest - info.markerWidth
             }
             let style = NSMutableParagraphStyle()
             style.defaultTabInterval = tabWidth
-            style.tabStops = []
-            style.headIndent = head
+            // 番号を右に寄せたぶん、インデントのタブも同じだけずらす
+            style.tabStops = (1...8).map { NSTextTab(textAlignment: .natural, location: shift + CGFloat($0) * tabWidth) }
+            style.firstLineHeadIndent = shift
+            style.headIndent = base + area
             style.paragraphSpacing = 2
+            if let current = storage.attribute(.paragraphStyle, at: full.location, effectiveRange: nil) as? NSParagraphStyle,
+               current.isEqual(style) {
+                continue
+            }
             storage.addAttribute(.paragraphStyle, value: style, range: full)
         }
         storage.endEditing()

@@ -43,6 +43,23 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
             center.addObserver(self, selector: #selector(undoChanged), name: name, object: nil)
         }
         center.addObserver(self, selector: #selector(appWillResign), name: UIApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    /// 入力欄はキーボードの下まで広げ、文字がツールキットの後ろに透けて見えるようにする。
+    /// スクロールできる範囲だけ、キーボードとツールキットのぶん下を空ける。
+    @objc private func keyboardChanged(_ note: Notification) {
+        guard let tv = textView, tv.window != nil else { return }
+        var overlap: CGFloat = 0
+        if note.name != UIResponder.keyboardWillHideNotification,
+           let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue {
+            let local = tv.convert(frame, from: nil)
+            overlap = max(0, tv.bounds.maxY - local.minY)
+        }
+        let inset = max(0, overlap - tv.safeAreaInsets.bottom)
+        tv.contentInset.bottom = inset
+        tv.verticalScrollIndicatorInsets.bottom = inset
     }
 
     deinit {
@@ -82,6 +99,8 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
         host.view.backgroundColor = .clear
         host.view.frame = CGRect(x: 0, y: 0, width: 400, height: 60)
         host.view.autoresizingMask = .flexibleWidth
+        host.view.isOpaque = false
+        host.safeAreaRegions = []
         tv.inputAccessoryView = host.view
         toolkitHost = host
 
