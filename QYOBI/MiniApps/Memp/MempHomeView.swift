@@ -56,6 +56,9 @@ struct MempListScreen: View {
                 gridContent(sections, folders: folders)
             }
         }
+        // 中身が空でも画面いっぱいに広げる
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
         // 右下のボタンに隠れないよう、下に余白を入れる
         .contentMargins(.bottom, 100, for: .scrollContent)
         .overlay {
@@ -132,6 +135,7 @@ struct MempListScreen: View {
             Button(role: .destructive) { store.delete([note.id]) } label: {
                 Label("削除", systemImage: "trash.fill").labelStyle(.iconOnly)
             }
+            .tint(.red)
         }
         .swipeActions(edge: .leading) {
             Button { store.update(note.id) { $0.pinned.toggle() } } label: {
@@ -173,10 +177,11 @@ struct MempListScreen: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.top, 8)
         }
-        .background(Color(.systemGroupedBackground))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func sectionHeader(_ title: String) -> some View {
@@ -228,6 +233,7 @@ struct MempListScreen: View {
             Button(role: .destructive) { store.deleteFolder(folder.id) } label: {
                 Label("削除", systemImage: "trash.fill").labelStyle(.iconOnly)
             }
+            .tint(.red)
         }
         .swipeActions(edge: .leading) {
             Button { folderEditor = .edit(folder.id) } label: {
@@ -250,7 +256,9 @@ struct MempListScreen: View {
         Button(note.locked ? "ロックを解除" : "メモのロック", systemImage: note.locked ? "lock.open.fill" : "lock.fill") {
             store.toggleLock(note.id)
         }
-        Button("削除", systemImage: "trash.fill", role: .destructive) { store.delete([note.id]) }
+        Button(role: .destructive) { store.delete([note.id]) } label: {
+            MempDeleteLabel()
+        }
     }
 
     private func tap(_ note: MempNote) {
@@ -284,8 +292,10 @@ struct MempListScreen: View {
             }
             .disabled(selection.isEmpty)
             .id("move")
-            Button("削除", systemImage: "trash.fill", role: .destructive) {
+            Button(role: .destructive) {
                 confirmDelete = true
+            } label: {
+                MempDeleteLabel()
             }
             .tint(.red)
             .disabled(selection.isEmpty)
@@ -318,7 +328,7 @@ struct MempListScreen: View {
                     }
                     .pickerStyle(.inline)
                 } label: {
-                    Label("表示", systemImage: "eyes.inverse")
+                    Label("表示", systemImage: "eye")
                 }
                 Menu {
                     Picker("グループ化", selection: $grouping) {
@@ -403,9 +413,7 @@ struct MempFAB: View {
             .font(.system(size: 25, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: 66, height: 66)
-            .background(Circle().fill(Color.mempNavy))
-            .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+            .modifier(MempFABBackground())
             .contentShape(Circle())
             .onTapGesture {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -422,6 +430,36 @@ struct MempFAB: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onTap() }
             .accessibilityAction(named: "新規フォルダ") { onLongPress() }
+    }
+}
+
+/// iOS 26ではLiquid Glass（紺色）、それより前は紺の円。
+private struct MempFABBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular.tint(.mempNavy).interactive(), in: .circle)
+        } else {
+            content
+                .background(Circle().fill(Color.mempNavy))
+                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+        }
+    }
+}
+
+/// 赤いアイコンの「削除」。メニューでもアイコンまで赤くする。
+struct MempDeleteLabel: View {
+    var title = "削除"
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            if let image = UIImage(systemName: "trash.fill")?.withTintColor(.systemRed, renderingMode: .alwaysOriginal) {
+                Image(uiImage: image)
+            } else {
+                Image(systemName: "trash.fill")
+            }
+        }
     }
 }
 

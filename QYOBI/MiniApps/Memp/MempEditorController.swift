@@ -29,7 +29,11 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
     private var dirty = false
     private var deleted = false
     private var saveTimer: Timer?
-    private var linkTimer: Timer?
+    private var decorationTimer: Timer?
+    /// チェックボックスをタップしたときは、キーボードを出さない
+    private var suppressEditing = false
+    /// キーボードを閉じたあとも選択範囲を見せるための表示
+    private var selectionOverlay: UIView?
 
     init(noteID: UUID) {
         self.noteID = noteID
@@ -44,7 +48,7 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
     deinit {
         NotificationCenter.default.removeObserver(self)
         saveTimer?.invalidate()
-        linkTimer?.invalidate()
+        decorationTimer?.invalidate()
     }
 
     // MARK: - 入力欄を作る
@@ -64,8 +68,9 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
         let body = store.loadBody(noteID).map(MempText.prepare) ?? NSMutableAttributedString()
         tv.attributedText = body
         tv.typingAttributes = MempText.typingDefaults
-        MempText.applyLinks(tv.textStorage)
         tv.delegate = self
+        textView = tv
+        applyDecorations()
 
         // チェックボックスとリンクのタップ
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
@@ -80,8 +85,6 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
         tv.inputAccessoryView = host.view
         toolkitHost = host
 
-        textView = tv
-
         // 新しいメモはすぐ書き始める
         if body.length == 0 {
             DispatchQueue.main.async { tv.becomeFirstResponder() }
@@ -89,8 +92,27 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
         return tv
     }
 
+    /// メモごとのテーマ。入力欄・キーボード・ツールキットに合わせる。
+    func applyTheme(_ style: UIUserInterfaceStyle) {
+        guard let tv = textView else { return }
+        if tv.overrideUserInterfaceStyle != style {
+            tv.overrideUserInterfaceStyle = style
+            toolkitHost?.overrideUserInterfaceStyle = style
+            tv.keyboardAppearance = style == .dark ? .dark : (style == .light ? .light : .default)
+            if tv.isFirstResponder { tv.reloadInputViews() }
+        }
+    }
+
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         true
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if let tv = textView, !tv.isFirstResponder, checkboxIndex(at: touch.location(in: tv)) != nil {
+            suppressEditing = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.suppressEditing = false }
+        }
+        return true
     }
 
     // MARK: - 保存
@@ -125,27 +147,73 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
 
     private func textChanged() {
         dirty = true
+        hideSelectionOverlay()
         DispatchQueue.main.async { self.updateUndo() }
         saveTimer?.invalidate()
         saveTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { [weak self] _ in
             self?.save()
         }
-        scheduleLinks()
+        scheduleDecorations()
     }
 
-    private func scheduleLinks() {
-        linkTimer?.invalidate()
-        linkTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
-            guard let self, let tv = self.textView else { return }
-            // 日本語の変換中はさわらない
-            guard tv.markedTextRange == nil else {
-                self.scheduleLinks()
-                return
-            }
-            let typing = tv.typingAttributes
-            MempText.applyLinks(tv.textStorage)
-            tv.typingAttributes = MempText.cleaned(typing)
+    private func scheduleDecorations() {
+        decorationTimer?.invalidate()
+        decorationTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+            self?.applyDecorations()
         }
+    }
+
+    /// 文字は変えずに見た目だけ整える：1行目をタイトルに、リンク、リストのぶら下げ。
+    private func applyDecorations() {
+        guard let tv = textView else { return }
+        // 日本語の変換中はさわらない
+        guard tv.markedTextRange == nil else {
+            scheduleDecorations()
+            return
+        }
+        let typing = tv.typingAttributes
+        let storage = tv.textStorage
+        storage.beginEditing()
+        enforceTitle(storage)
+        MempText.applyLinks(storage)
+        MempText.applyParagraphStyles(storage)
+        storage.endEditing()
+        tv.typingAttributes = MempText.cleaned(typing)
+        syncTypingStyle()
+    }
+
+    /// 1行目は常にタイトルの書式
+    private func enforceTitle(_ storage: NSTextStorage) {
+        let ns = storage.string as NSString
+        guard ns.length > 0, let first = MempText.lineRanges(ns).first, first.length > 0 else { return }
+        var needs = false
+        storage.enumerateAttribute(.mempStyle, in: first) { value, _, stop in
+            if (value as? String) != MempTextStyle.title.rawValue {
+                needs = true
+                stop.pointee = true
+            }
+        }
+        guard needs else { return }
+        storage.addAttribute(.mempStyle, value: MempTextStyle.title.rawValue, range: first)
+        MempText.restyle(storage, range: first)
+    }
+
+    /// 1行目で打つ文字はタイトル、2行目以降で打つ文字は本文（タイトルを引き継がない）
+    private func syncTypingStyle() {
+        guard let tv = textView, tv.markedTextRange == nil else { return }
+        let ns = tv.textStorage.string as NSString
+        let newline = ns.range(of: "\n")
+        let firstEnd = newline.location == NSNotFound ? ns.length : newline.location
+        var typing = tv.typingAttributes
+        let style = typing[.mempStyle] as? String
+        if tv.selectedRange.location <= firstEnd {
+            guard style != MempTextStyle.title.rawValue else { return }
+            typing[.mempStyle] = MempTextStyle.title.rawValue
+        } else {
+            guard style == MempTextStyle.title.rawValue else { return }
+            typing[.mempStyle] = MempTextStyle.body.rawValue
+        }
+        tv.typingAttributes = MempText.cleaned(typing)
     }
 
     // MARK: - 取り消し
@@ -195,13 +263,31 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
 
     // MARK: - UITextViewDelegate
 
+    func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
+        !suppressEditing
+    }
+
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        hideSelectionOverlay()
+    }
+
+    func textViewDidEndEditing(_ textView: UITextView) {
+        showSelectionOverlay()
+    }
+
     func textViewDidChange(_ textView: UITextView) {
         textChanged()
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
-        if textView.typingAttributes[.link] != nil || textView.typingAttributes[.mempFile] != nil {
+        if textView.typingAttributes[.link] != nil || textView.typingAttributes[.mempFile] != nil || textView.typingAttributes[.mempCheck] != nil {
             textView.typingAttributes = MempText.cleaned(textView.typingAttributes)
+        }
+        syncTypingStyle()
+        if textView.isFirstResponder {
+            hideSelectionOverlay()
+        } else {
+            showSelectionOverlay()
         }
         if showFormat { formatRevision += 1 }
     }
@@ -209,27 +295,29 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
     /// 改行したとき：リストは次の項目を作り、空の項目ならリストを終える。インデントは引き継ぐ。見出しの次は本文に戻す。
     func textView(_ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         guard text == "\n", range.length == 0, tv.markedTextRange == nil else { return true }
-        let ns = tv.textStorage.string as NSString
-        let line = ns.paragraphRange(for: NSRange(location: range.location, length: 0))
-        var lineText = ns.substring(with: line)
-        if lineText.hasSuffix("\n") { lineText.removeLast() }
-        let p = MempText.prefix(of: lineText)
+        let storage = tv.textStorage
+        let ns = storage.string as NSString
+        let paragraph = ns.paragraphRange(for: NSRange(location: range.location, length: 0))
+        var line = paragraph
+        if line.length > 0 && ns.character(at: NSMaxRange(line) - 1) == 10 { line.length -= 1 }
+        let p = MempText.prefix(in: storage, line: line)
         let style = tv.typingAttributes[.mempStyle] as? String ?? MempTextStyle.body.rawValue
         let isHeading = style != MempTextStyle.body.rawValue && style != MempTextStyle.mono.rawValue
         guard p.kind != nil || p.tabs > 0 || isHeading else { return true }
 
-        var attrs = MempText.cleaned(tv.typingAttributes)
-        if isHeading {
-            attrs[.mempStyle] = MempTextStyle.body.rawValue
-            attrs = MempText.cleaned(attrs)
-        }
+        var attrs = tv.typingAttributes
+        attrs[.mempDone] = nil
+        if isHeading { attrs[.mempStyle] = MempTextStyle.body.rawValue }
+        attrs = MempText.cleaned(attrs)
 
-        if p.kind != nil && (lineText as NSString).length == p.length && range.location == line.location + p.length {
+        // 空の項目で改行するとリストを終える
+        if p.kind != nil && line.length == p.length && range.location == line.location + p.length {
             replace(
                 NSRange(location: line.location, length: p.length),
                 with: NSAttributedString(string: String(repeating: "\t", count: p.tabs), attributes: attrs),
                 select: NSRange(location: line.location + p.tabs, length: 0)
             )
+            renumberLists()
             tv.typingAttributes = attrs
             return false
         }
@@ -238,30 +326,47 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
         if let kind = p.kind {
             next += kind == .number ? "\(p.number + 1). " : kind.marker(0)
         }
-        let insert = NSAttributedString(string: "\n" + next, attributes: attrs)
+        let insert = NSMutableAttributedString(string: "\n", attributes: attrs)
+        insert.append(MempText.attributedPrefix(next, attrs: attrs))
         replace(range, with: insert, select: NSRange(location: range.location + insert.length, length: 0))
+        renumberLists()
         tv.typingAttributes = attrs
         return false
     }
 
     // MARK: - タップ（チェックボックス・リンク）
 
-    @objc private func handleTap(_ g: UITapGestureRecognizer) {
-        guard let tv = textView, g.state == .ended else { return }
-        let point = g.location(in: tv)
-        guard let position = tv.closestPosition(to: point) else { return }
+    /// タップした場所にあるチェックボックスの位置
+    private func checkboxIndex(at point: CGPoint) -> Int? {
+        guard let tv = textView, let position = tv.closestPosition(to: point) else { return nil }
         let index = tv.offset(from: tv.beginningOfDocument, to: position)
         let storage = tv.textStorage
         for i in [index, index - 1] where i >= 0 && i < storage.length {
-            guard let start = tv.position(from: tv.beginningOfDocument, offset: i),
-                  let end = tv.position(from: start, offset: 1),
-                  let range = tv.textRange(from: start, to: end),
-                  tv.firstRect(for: range).insetBy(dx: -8, dy: -6).contains(point) else { continue }
-            let ch = (storage.string as NSString).character(at: i)
-            if ch == 0x2610 || ch == 0x2611 {
-                toggleCheck(at: i)
-                return
-            }
+            guard storage.attribute(.mempCheck, at: i, effectiveRange: nil) != nil, hits(i, point) else { continue }
+            return i
+        }
+        return nil
+    }
+
+    private func hits(_ i: Int, _ point: CGPoint) -> Bool {
+        guard let tv = textView,
+              let start = tv.position(from: tv.beginningOfDocument, offset: i),
+              let end = tv.position(from: start, offset: 1),
+              let range = tv.textRange(from: start, to: end) else { return false }
+        return tv.firstRect(for: range).insetBy(dx: -10, dy: -8).contains(point)
+    }
+
+    @objc private func handleTap(_ g: UITapGestureRecognizer) {
+        guard let tv = textView, g.state == .ended else { return }
+        let point = g.location(in: tv)
+        if let i = checkboxIndex(at: point) {
+            toggleCheck(at: i)
+            return
+        }
+        guard let position = tv.closestPosition(to: point) else { return }
+        let index = tv.offset(from: tv.beginningOfDocument, to: position)
+        let storage = tv.textStorage
+        for i in [index, index - 1] where i >= 0 && i < storage.length && hits(i, point) {
             if let file = storage.attribute(.mempFile, at: i, effectiveRange: nil) as? String {
                 previewURL = store.filesURL.appendingPathComponent(file)
                 return
@@ -273,55 +378,102 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
         }
     }
 
+    /// チェックを切り替え、その行の文字に取り消し線を付ける／外す。
     private func toggleCheck(at index: Int) {
         guard let tv = textView else { return }
         let storage = tv.textStorage
-        let checked = (storage.string as NSString).character(at: index) == 0x2611
-        let attrs = storage.attributes(at: index, effectiveRange: nil)
-        replace(
-            NSRange(location: index, length: 1),
-            with: NSAttributedString(string: checked ? "☐" : "☑", attributes: attrs),
-            select: tv.selectedRange
+        let ns = storage.string as NSString
+        var line = ns.paragraphRange(for: NSRange(location: index, length: 0))
+        if line.length > 0 && ns.character(at: NSMaxRange(line) - 1) == 10 { line.length -= 1 }
+        let p = MempText.prefix(in: storage, line: line)
+        guard p.kind == .check else { return }
+        let checked = !p.checked
+
+        let newLine = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: line))
+        let local = index - line.location
+        newLine.replaceCharacters(
+            in: NSRange(location: local, length: 1),
+            with: MempText.checkbox(checked, attrs: newLine.attributes(at: local, effectiveRange: nil))
         )
+        let content = NSRange(location: p.length, length: newLine.length - p.length)
+        if content.length > 0 {
+            if checked {
+                newLine.addAttribute(.mempDone, value: true, range: content)
+            } else {
+                newLine.removeAttribute(.mempDone, range: content)
+            }
+            MempText.restyle(newLine, range: content)
+        }
+        replace(line, with: newLine, select: tv.selectedRange)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    // MARK: - 選択範囲の表示
+
+    private func showSelectionOverlay() {
+        hideSelectionOverlay()
+        guard let tv = textView, !tv.isFirstResponder, tv.selectedRange.length > 0,
+              let range = tv.selectedTextRange else { return }
+        let overlay = UIView(frame: .zero)
+        overlay.isUserInteractionEnabled = false
+        let color = tv.tintColor.withAlphaComponent(0.22)
+        for rect in tv.selectionRects(for: range) where rect.rect.width > 0 && rect.rect.height > 0 {
+            let piece = UIView(frame: rect.rect)
+            piece.backgroundColor = color
+            piece.layer.cornerRadius = 2
+            overlay.addSubview(piece)
+        }
+        tv.addSubview(overlay)
+        selectionOverlay = overlay
+    }
+
+    private func hideSelectionOverlay() {
+        selectionOverlay?.removeFromSuperview()
+        selectionOverlay = nil
     }
 
     // MARK: - 行の操作
 
-    private var selection: NSRange { textView?.selectedRange ?? NSRange(location: 0, length: 0) }
-
     /// 選択中の段落の範囲と、その中の各行（改行を除く）
-    private func selectedLines() -> (block: NSRange, lines: [NSRange], text: NSString)? {
+    private func selectedLines() -> (block: NSRange, lines: [NSRange], text: NSAttributedString)? {
         guard let tv = textView else { return nil }
         let ns = tv.textStorage.string as NSString
         let block = ns.paragraphRange(for: tv.selectedRange)
-        let text = ns.substring(with: block) as NSString
-        return (block, MempText.lineRanges(text), text)
+        let text = tv.textStorage.attributedSubstring(from: block)
+        return (block, MempText.lineRanges(text.string as NSString), text)
     }
 
     /// 選択中の各行の先頭（インデントとリストの記号）を書き換える。nilを返した行はそのまま。
     private func rewritePrefixes(_ make: (_ index: Int, _ prefix: MempLinePrefix) -> String?) {
         guard let tv = textView, let selected = selectedLines() else { return }
-        let (block, lines, text) = (selected.block, selected.lines, selected.text)
+        let (block, lines) = (selected.block, selected.lines)
         let sel = tv.selectedRange
-        let newBlock = NSMutableAttributedString(attributedString: tv.textStorage.attributedSubstring(from: block))
+        let newBlock = NSMutableAttributedString(attributedString: selected.text)
         var changed = false
         var caretDelta = 0
         for (i, line) in lines.enumerated().reversed() {
-            let p = MempText.prefix(of: text.substring(with: line))
+            let p = MempText.prefix(in: newBlock, line: line)
             guard let newPrefix = make(i, p) else { continue }
             let attrs: [NSAttributedString.Key: Any]
-            if line.length > 0 {
-                attrs = MempText.cleaned(newBlock.attributes(at: line.location, effectiveRange: nil))
+            if line.length > p.length {
+                attrs = newBlock.attributes(at: line.location + p.length, effectiveRange: nil)
+            } else if line.length > 0 {
+                attrs = newBlock.attributes(at: line.location, effectiveRange: nil)
             } else {
-                attrs = MempText.cleaned(tv.typingAttributes)
+                attrs = tv.typingAttributes
             }
-            newBlock.replaceCharacters(
-                in: NSRange(location: line.location, length: p.length),
-                with: NSAttributedString(string: newPrefix, attributes: attrs)
-            )
+            let prefix = MempText.attributedPrefix(newPrefix, attrs: attrs)
+            newBlock.replaceCharacters(in: NSRange(location: line.location, length: p.length), with: prefix)
+            // リストを外したチェック済みの行は、取り消し線も外す
+            if p.kind == .check && !newPrefix.contains("☐") && !newPrefix.contains("☑") {
+                let content = NSRange(location: line.location + prefix.length, length: line.length - p.length)
+                if content.length > 0 {
+                    newBlock.removeAttribute(.mempDone, range: content)
+                    MempText.restyle(newBlock, range: content)
+                }
+            }
             changed = true
-            if i == 0 { caretDelta = (newPrefix as NSString).length - p.length }
+            if i == 0 { caretDelta = prefix.length - p.length }
         }
         guard changed else { return }
         let newSelection: NSRange
@@ -333,6 +485,44 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
             newSelection = NSRange(location: block.location, length: max(0, length))
         }
         replace(block, with: newBlock, select: newSelection)
+        renumberLists()
+        applyDecorations()
+    }
+
+    /// 番号付きリストを1から振り直す（同じインデントで続いている項目ごと）。
+    private func renumberLists() {
+        guard let tv = textView else { return }
+        let storage = tv.textStorage
+        let ns = storage.string as NSString
+        var counters: [Int: Int] = [:]
+        var fixes: [(NSRange, String)] = []
+        for line in MempText.lineRanges(ns) {
+            let p = MempText.prefix(in: storage, line: line)
+            guard let kind = p.kind else {
+                counters = [:]
+                continue
+            }
+            counters = counters.filter { $0.key <= p.tabs }
+            if kind == .number {
+                let n = (counters[p.tabs] ?? 0) + 1
+                counters[p.tabs] = n
+                if n != p.number {
+                    let digits = NSRange(location: line.location + p.tabs, length: ("\(p.number)" as NSString).length)
+                    fixes.append((digits, "\(n)"))
+                }
+            } else {
+                counters[p.tabs] = nil
+            }
+        }
+        guard !fixes.isEmpty else { return }
+        var sel = tv.selectedRange
+        for (range, text) in fixes.reversed() {
+            let delta = (text as NSString).length - range.length
+            if range.location < sel.location { sel.location += delta }
+            let attrs = storage.attributes(at: range.location, effectiveRange: nil)
+            replace(range, with: NSAttributedString(string: text, attributes: attrs), select: nil)
+        }
+        if NSMaxRange(sel) <= storage.length { tv.selectedRange = sel }
     }
 
     /// 1つぶんインデントする（1 = 右、-1 = 左）
@@ -349,7 +539,7 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
     /// リストにする。選んだ行がすべて同じリストなら外す。
     func setList(_ kind: MempListKind) {
         guard let selected = selectedLines() else { return }
-        let all = selected.lines.allSatisfy { MempText.prefix(of: selected.text.substring(with: $0)).kind == kind }
+        let all = selected.lines.allSatisfy { MempText.prefix(in: selected.text, line: $0).kind == kind }
         rewritePrefixes { i, p in
             let tabs = String(repeating: "\t", count: p.tabs)
             return all ? tabs : tabs + kind.marker(i + 1)
@@ -403,10 +593,33 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
                 select: NSRange(location: sel.location + lower.length, length: sel.length)
             )
         }
+        renumberLists()
+        applyDecorations()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
     // MARK: - 書式
+
+    /// 書式シートを開く。キーボードは閉じるが、選択範囲は見えたままにする。
+    func openFormat() {
+        guard let tv = textView else { return }
+        tv.inputView = UIView(frame: .zero)
+        tv.inputAccessoryView = nil
+        if tv.isFirstResponder {
+            tv.reloadInputViews()
+        } else {
+            tv.becomeFirstResponder()
+        }
+        showFormat = true
+    }
+
+    /// 書式シートを閉じたらキーボードとツールキットを戻す。
+    func closeFormat() {
+        guard let tv = textView else { return }
+        tv.inputView = nil
+        tv.inputAccessoryView = toolkitHost?.view
+        if tv.isFirstResponder { tv.reloadInputViews() }
+    }
 
     var currentAttributes: [NSAttributedString.Key: Any] {
         guard let tv = textView else { return MempText.typingDefaults }
@@ -447,6 +660,7 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
         var typing = tv.typingAttributes
         typing[.mempStyle] = style.rawValue
         tv.typingAttributes = MempText.cleaned(typing)
+        applyDecorations()
         formatRevision += 1
     }
 
@@ -503,7 +717,9 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
         guard let tv = textView, !images.isEmpty else { return }
         let sel = tv.selectedRange
         let ns = tv.textStorage.string as NSString
-        let attrs = MempText.cleaned(tv.typingAttributes)
+        var attrs = tv.typingAttributes
+        attrs[.mempDone] = nil
+        attrs = MempText.cleaned(attrs)
         let s = NSMutableAttributedString()
         if sel.location > 0 && ns.character(at: sel.location - 1) != 10 {
             s.append(NSAttributedString(string: "\n", attributes: attrs))

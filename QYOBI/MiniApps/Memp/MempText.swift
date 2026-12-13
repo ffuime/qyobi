@@ -14,6 +14,10 @@ extension NSAttributedString.Key {
     static let mempHighlight = NSAttributedString.Key("memp.highlight")
     /// 添付ファイルの保存名
     static let mempFile = NSAttributedString.Key("memp.file")
+    /// チェックボックスの印（値はチェック済みかどうか）
+    static let mempCheck = NSAttributedString.Key("memp.check")
+    /// チェック済みの行の文字（取り消し線と薄い色）
+    static let mempDone = NSAttributedString.Key("memp.done")
 }
 
 enum MempTextStyle: String, CaseIterable, Identifiable {
@@ -129,6 +133,8 @@ struct MempLinePrefix {
 
 enum MempText {
     static let maxImageWidth: CGFloat = 320
+    /// インデント1つぶんの幅
+    static let tabWidth: CGFloat = 28
 
     // MARK: 行の先頭
 
@@ -147,6 +153,18 @@ enum MempText {
             return MempLinePrefix(tabs: i, kind: .number, number: number, length: i + (marker as NSString).length)
         }
         return MempLinePrefix(tabs: i, kind: nil, length: i)
+    }
+
+    /// 本文の中の行の先頭。チェックボックスは画像（属性つき）なので、属性も見る。
+    static func prefix(in s: NSAttributedString, line: NSRange) -> MempLinePrefix {
+        let ns = s.string as NSString
+        let p = prefix(of: ns.substring(with: line))
+        let at = line.location + p.tabs
+        guard p.kind == nil, at < NSMaxRange(line), ns.character(at: at) == 0xFFFC,
+              let value = s.attribute(.mempCheck, at: at, effectiveRange: nil) else { return p }
+        let checked = (value as? Bool) ?? ((value as? NSNumber)?.boolValue ?? false)
+        let hasSpace = at + 1 < NSMaxRange(line) && ns.character(at: at + 1) == 32
+        return MempLinePrefix(tabs: p.tabs, kind: .check, checked: checked, length: p.tabs + (hasSpace ? 2 : 1))
     }
 
     static func stripPrefix(_ line: String) -> String {
@@ -209,10 +227,12 @@ enum MempText {
     static func render(_ attrs: inout [NSAttributedString.Key: Any]) {
         let style = MempTextStyle(rawValue: attrs[.mempStyle] as? String ?? "") ?? .body
         attrs[.font] = font(style: style, bold: isOn(attrs, .mempBold), italic: isOn(attrs, .mempItalic))
-        attrs[.foregroundColor] = MempTextColor(rawValue: attrs[.mempColor] as? String ?? "")?.uiColor ?? UIColor.label
+        let done = isOn(attrs, .mempDone)
+        let color = MempTextColor(rawValue: attrs[.mempColor] as? String ?? "")?.uiColor ?? UIColor.label
+        attrs[.foregroundColor] = done ? UIColor.secondaryLabel : color
         attrs[.backgroundColor] = MempHighlight(rawValue: attrs[.mempHighlight] as? String ?? "")?.uiColor
         attrs[.underlineStyle] = isOn(attrs, .mempUnderline) ? NSUnderlineStyle.single.rawValue : nil
-        attrs[.strikethroughStyle] = isOn(attrs, .mempStrike) ? NSUnderlineStyle.single.rawValue : nil
+        attrs[.strikethroughStyle] = (isOn(attrs, .mempStrike) || done) ? NSUnderlineStyle.single.rawValue : nil
     }
 
     static func restyle(_ s: NSMutableAttributedString, range: NSRange? = nil) {
@@ -241,6 +261,7 @@ enum MempText {
         a[.link] = nil
         a[.attachment] = nil
         a[.mempFile] = nil
+        a[.mempCheck] = nil
         if a[.mempStyle] == nil { a[.mempStyle] = MempTextStyle.body.rawValue }
         render(&a)
         return a
@@ -263,8 +284,22 @@ enum MempText {
     static func prepare(_ s: NSAttributedString) -> NSMutableAttributedString {
         let m = NSMutableAttributedString(attributedString: s)
         restyle(m)
-        m.enumerateAttribute(.attachment, in: NSRange(location: 0, length: m.length)) { value, _, _ in
+        // 以前の「☐」「☑」の文字をチェックボックスの画像に置き換える
+        let ns = m.string as NSString
+        for line in lineRanges(ns).reversed() where line.length > 0 {
+            let p = prefix(of: ns.substring(with: line))
+            guard p.kind == .check else { continue }
+            let at = NSRange(location: line.location + p.tabs, length: 1)
+            m.replaceCharacters(in: at, with: checkbox(p.checked, attrs: m.attributes(at: at.location, effectiveRange: nil)))
+        }
+        m.enumerateAttribute(.attachment, in: NSRange(location: 0, length: m.length)) { value, range, _ in
             guard let attachment = value as? NSTextAttachment else { return }
+            if let check = m.attribute(.mempCheck, at: range.location, effectiveRange: nil) {
+                let checked = (check as? Bool) ?? ((check as? NSNumber)?.boolValue ?? false)
+                attachment.image = checkboxImage(checked)
+                attachment.bounds = checkboxBounds(attachment.image)
+                return
+            }
             if attachment.image == nil, let data = attachment.contents, let image = UIImage(data: data) {
                 attachment.image = image
             }
@@ -281,8 +316,8 @@ enum MempText {
 
     static func imageCount(_ s: NSAttributedString) -> Int {
         var count = 0
-        s.enumerateAttribute(.attachment, in: NSRange(location: 0, length: s.length)) { value, _, _ in
-            if value != nil { count += 1 }
+        s.enumerateAttribute(.attachment, in: NSRange(location: 0, length: s.length)) { value, range, _ in
+            if value != nil, s.attribute(.mempCheck, at: range.location, effectiveRange: nil) == nil { count += 1 }
         }
         return count
     }
@@ -314,6 +349,84 @@ enum MempText {
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: size))
         }
+    }
+
+    // MARK: チェックボックス
+
+    static func checkboxImage(_ checked: Bool) -> UIImage? {
+        let size = UIImage.SymbolConfiguration(pointSize: 19, weight: .regular)
+        if checked {
+            let colors = UIImage.SymbolConfiguration(paletteColors: [.white, .systemYellow])
+            return UIImage(systemName: "checkmark.circle.fill", withConfiguration: size.applying(colors))
+        }
+        return UIImage(systemName: "circle", withConfiguration: size)?
+            .withTintColor(.systemGray2, renderingMode: .alwaysOriginal)
+    }
+
+    static func checkboxBounds(_ image: UIImage?) -> CGRect {
+        let size = image?.size ?? CGSize(width: 22, height: 22)
+        return CGRect(x: 0, y: -4, width: size.width, height: size.height)
+    }
+
+    /// チェックボックスの印（画像1文字）
+    static func checkbox(_ checked: Bool, attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let attachment = NSTextAttachment()
+        attachment.image = checkboxImage(checked)
+        attachment.bounds = checkboxBounds(attachment.image)
+        let s = NSMutableAttributedString(attachment: attachment)
+        var a = cleaned(attrs)
+        a[.mempDone] = nil
+        a = cleaned(a)
+        a[.mempCheck] = checked
+        s.addAttributes(a, range: NSRange(location: 0, length: s.length))
+        return s
+    }
+
+    /// 行の先頭の文字列（タブ・記号）を本文に入れる形にする。「☐」「☑」はチェックボックスの画像になる。
+    static func attributedPrefix(_ text: String, attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        var plain = cleaned(attrs)
+        plain[.mempDone] = nil
+        plain = cleaned(plain)
+        let out = NSMutableAttributedString()
+        for ch in text {
+            if ch == "☐" || ch == "☑" {
+                out.append(checkbox(ch == "☑", attrs: plain))
+            } else {
+                out.append(NSAttributedString(string: String(ch), attributes: plain))
+            }
+        }
+        return out
+    }
+
+    // MARK: 段落（インデントとリストのぶら下げ）
+
+    /// 折り返した行がリストの記号の後ろにそろうようにする。
+    static func applyParagraphStyles(_ storage: NSTextStorage) {
+        let ns = storage.string as NSString
+        guard ns.length > 0 else { return }
+        storage.beginEditing()
+        for line in lineRanges(ns) {
+            let full = ns.paragraphRange(for: NSRange(location: line.location, length: 0))
+            guard full.length > 0 else { continue }
+            let p = prefix(in: storage, line: line)
+            var markerWidth: CGFloat = 0
+            if p.kind != nil {
+                let marker = NSRange(location: line.location + p.tabs, length: p.length - p.tabs)
+                markerWidth = ceil(storage.attributedSubstring(from: marker).size().width)
+            }
+            let head = CGFloat(p.tabs) * tabWidth + markerWidth
+            if let current = storage.attribute(.paragraphStyle, at: full.location, effectiveRange: nil) as? NSParagraphStyle,
+               current.headIndent == head, current.defaultTabInterval == tabWidth, current.tabStops.isEmpty {
+                continue
+            }
+            let style = NSMutableParagraphStyle()
+            style.defaultTabInterval = tabWidth
+            style.tabStops = []
+            style.headIndent = head
+            style.paragraphSpacing = 2
+            storage.addAttribute(.paragraphStyle, value: style, range: full)
+        }
+        storage.endEditing()
     }
 
     // MARK: 自動リンク
@@ -359,8 +472,7 @@ enum MempText {
 
     private static func markdownLine(_ s: NSAttributedString, _ range: NSRange) -> String {
         let ns = s.string as NSString
-        let line = ns.substring(with: range)
-        let p = prefix(of: line)
+        let p = prefix(in: s, line: range)
         let content = NSRange(location: range.location + p.length, length: range.length - p.length)
         var head = ""
         if let kind = p.kind {
@@ -391,6 +503,9 @@ enum MempText {
         var result = ""
         s.enumerateAttributes(in: range) { a, r, _ in
             let text = ns.substring(with: r)
+            if a[.mempCheck] != nil {
+                return
+            }
             if a[.attachment] != nil {
                 result += text.replacingOccurrences(of: "\u{FFFC}", with: "[画像]")
                 return

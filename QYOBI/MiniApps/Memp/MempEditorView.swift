@@ -26,11 +26,9 @@ struct MempEditorView: View {
         let dark = isDark(note)
 
         MempTextView(controller: controller, style: note?.theme == nil ? .unspecified : (dark ? .dark : .light))
-            .background(
-                Color(.systemBackground)
-                    .environment(\.colorScheme, dark ? .dark : .light)
-                    .ignoresSafeArea()
-            )
+            .background(Color(.systemBackground).ignoresSafeArea())
+            // メモごとのテーマ：ツールバーやメニュー、キーボードまでそろえる
+            .preferredColorScheme(note?.theme == nil ? nil : (dark ? .dark : .light))
             .navigationBarTitleDisplayMode(.inline)
             .modifier(MempToolbar(
                 showGroup: controller.canUndo || controller.canRedo,
@@ -38,7 +36,7 @@ struct MempEditorView: View {
                 group: undoButtons,
                 single: moreMenu(note, dark: dark)
             ))
-            .sheet(isPresented: $controller.showFormat, onDismiss: controller.focus) {
+            .sheet(isPresented: $controller.showFormat, onDismiss: controller.closeFormat) {
                 MempFormatSheet(controller: controller)
             }
             .sheet(isPresented: $controller.showProperties) {
@@ -137,7 +135,9 @@ struct MempEditorView: View {
                 controller.save()
                 controller.showProperties = true
             }
-            Button("削除", systemImage: "trash.fill", role: .destructive) { confirmDelete = true }
+            Button(role: .destructive) { confirmDelete = true } label: {
+                MempDeleteLabel()
+            }
         } label: {
             Label("その他", systemImage: "ellipsis")
         }
@@ -152,14 +152,12 @@ struct MempTextView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let tv = controller.makeTextView()
-        tv.overrideUserInterfaceStyle = style
+        controller.applyTheme(style)
         return tv
     }
 
     func updateUIView(_ tv: UITextView, context: Context) {
-        if tv.overrideUserInterfaceStyle != style {
-            tv.overrideUserInterfaceStyle = style
-        }
+        controller.applyTheme(style)
     }
 }
 
@@ -172,7 +170,7 @@ struct MempToolkit: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { controller.showFormat = true } label: {
+            Button { controller.openFormat() } label: {
                 toolIcon("textformat")
             }
             .accessibilityLabel("書式")
@@ -257,105 +255,126 @@ private struct MempToolkitBackground: ViewModifier {
 
 // MARK: - 書式シート
 
+/// 書式のシート。テキストスタイルと、太字・斜体・下線・取り消し線はそれぞれ1つのつながった入れ物にまとめる。
 struct MempFormatSheet: View {
     @ObservedObject var controller: MempEditorController
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let _ = controller.formatRevision
-        let style = controller.currentStyle
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("書式")
-                    .font(.title3.weight(.bold))
-                Spacer()
-                Button("閉じる", systemImage: "xmark") { dismiss() }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.circle)
-                    .tint(.secondary)
-            }
+        let current = controller.currentStyle
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 18) {
+                joined(MempTextStyle.allCases.map { s in
+                    JoinedItem(id: s.rawValue, selected: s == current, label: AnyView(
+                        Text(s.label)
+                            .font(previewFont(s))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    )) { controller.applyStyle(s) }
+                })
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(MempTextStyle.allCases) { s in
-                        Button { controller.applyStyle(s) } label: {
-                            Text(s.label)
-                                .font(previewFont(s))
-                                .padding(.horizontal, 14)
-                                .frame(height: 40)
-                                .background(Capsule().fill(s == style ? Color.primary.opacity(0.15) : Color(.tertiarySystemFill)))
+                joined([
+                    toggleItem("bold", key: .mempBold, label: "太字"),
+                    toggleItem("italic", key: .mempItalic, label: "斜体"),
+                    toggleItem("underline", key: .mempUnderline, label: "下線"),
+                    toggleItem("strikethrough", key: .mempStrike, label: "取り消し線"),
+                ])
+
+                colorRow(title: "文字色") {
+                    swatch(color: Color(.label), selected: controller.currentColor == nil, label: "標準") {
+                        controller.setValue(.mempColor, nil)
+                    }
+                    ForEach(MempTextColor.allCases) { c in
+                        swatch(color: Color(c.uiColor), selected: controller.currentColor == c, label: c.rawValue) {
+                            controller.setValue(.mempColor, c.rawValue)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
-            }
 
-            HStack(spacing: 8) {
-                toggleButton("bold", key: .mempBold, label: "太字")
-                toggleButton("italic", key: .mempItalic, label: "斜体")
-                toggleButton("underline", key: .mempUnderline, label: "下線")
-                toggleButton("strikethrough", key: .mempStrike, label: "取り消し線")
-            }
-
-            colorRow(title: "文字色") {
-                swatch(color: Color(.label), selected: controller.currentColor == nil, label: "標準") {
-                    controller.setValue(.mempColor, nil)
-                }
-                ForEach(MempTextColor.allCases) { c in
-                    swatch(color: Color(c.uiColor), selected: controller.currentColor == c, label: c.rawValue) {
-                        controller.setValue(.mempColor, c.rawValue)
+                colorRow(title: "ハイライト") {
+                    Button { controller.setValue(.mempHighlight, nil) } label: {
+                        Image(systemName: "nosign")
+                            .font(.system(size: 18))
+                            .frame(width: 32, height: 32)
+                            .foregroundStyle(.secondary)
+                            .overlay(Circle().strokeBorder(controller.currentHighlight == nil ? Color.primary : .clear, lineWidth: 2).padding(-3))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("ハイライトなし")
+                    ForEach(MempHighlight.allCases) { h in
+                        swatch(color: Color(h.uiColor.withAlphaComponent(0.8)), selected: controller.currentHighlight == h, label: h.rawValue) {
+                            controller.setValue(.mempHighlight, h.rawValue)
+                        }
                     }
                 }
+                Spacer(minLength: 0)
             }
-
-            colorRow(title: "ハイライト") {
-                Button { controller.setValue(.mempHighlight, nil) } label: {
-                    Image(systemName: "nosign")
-                        .font(.system(size: 18))
-                        .frame(width: 32, height: 32)
-                        .foregroundStyle(.secondary)
-                        .overlay(Circle().strokeBorder(controller.currentHighlight == nil ? Color.primary : .clear, lineWidth: 2).padding(-3))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("ハイライトなし")
-                ForEach(MempHighlight.allCases) { h in
-                    swatch(color: Color(h.uiColor.withAlphaComponent(0.8)), selected: controller.currentHighlight == h, label: h.rawValue) {
-                        controller.setValue(.mempHighlight, h.rawValue)
-                    }
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .navigationTitle("書式")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("閉じる", systemImage: "xmark") { dismiss() }
                 }
             }
         }
-        .padding(20)
-        .presentationDetents([.height(360)])
+        .presentationDetents([.height(400)])
         .presentationBackgroundInteraction(.enabled)
-        .presentationDragIndicator(.visible)
+    }
+
+    private struct JoinedItem: Identifiable {
+        let id: String
+        let selected: Bool
+        let label: AnyView
+        let action: () -> Void
+    }
+
+    /// つながった1つの入れ物。区切り線で仕切り、選んでいるものは濃く。
+    private func joined(_ items: [JoinedItem]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 {
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.12))
+                        .frame(width: 1, height: 22)
+                        .opacity(item.selected || items[index - 1].selected ? 0 : 1)
+                }
+                Button(action: item.action) {
+                    item.label
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .padding(.horizontal, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(item.selected ? Color.primary.opacity(0.14) : .clear)
+                                .padding(3)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(item.selected ? .isSelected : [])
+            }
+        }
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func toggleItem(_ symbol: String, key: NSAttributedString.Key, label: String) -> JoinedItem {
+        JoinedItem(id: symbol, selected: controller.isOn(key), label: AnyView(
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .accessibilityLabel(label)
+        )) { controller.toggle(key) }
     }
 
     private func previewFont(_ s: MempTextStyle) -> Font {
         switch s {
-        case .title: return .system(size: 20, weight: .bold)
-        case .heading: return .system(size: 17, weight: .bold)
-        case .subheading: return .system(size: 15, weight: .semibold)
-        case .body: return .system(size: 15)
-        case .mono: return .system(size: 14, design: .monospaced)
+        case .title: return .system(size: 17, weight: .bold)
+        case .heading: return .system(size: 15, weight: .bold)
+        case .subheading: return .system(size: 14, weight: .semibold)
+        case .body: return .system(size: 14)
+        case .mono: return .system(size: 13, design: .monospaced)
         }
-    }
-
-    private func toggleButton(_ symbol: String, key: NSAttributedString.Key, label: String) -> some View {
-        let on = controller.isOn(key)
-        return Button { controller.toggle(key) } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(on ? Color.primary.opacity(0.15) : Color(.tertiarySystemFill))
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func colorRow<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
