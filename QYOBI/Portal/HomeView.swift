@@ -179,7 +179,7 @@ struct HomeView: View {
 
 // MARK: - ツールバー
 
-/// 左上にロゴ、右上に「並び替え／★」「選択」「設定」のピル。
+/// 右上の「並び替え／★」「選択」「設定」をまとめたツールバーのグループ。
 private struct HomeToolbar: ViewModifier {
     @Binding var mode: HomeMode
     let hasSelection: Bool
@@ -187,41 +187,39 @@ private struct HomeToolbar: ViewModifier {
     let onSettings: () -> Void
 
     func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content.toolbar {
-                ToolbarItem(placement: .topBarTrailing) { pill }
-                    .sharedBackgroundVisibility(.hidden)
-            }
-        } else {
-            content.toolbar {
-                ToolbarItem(placement: .topBarTrailing) { pill }
-            }
+        content.toolbar {
+            // iOS 26では1つのグループが1つのガラスにまとまる
+            ToolbarItemGroup(placement: .topBarTrailing) { buttons }
         }
     }
 
-    /// ボタンをすべて1つのカプセルにまとめる。
     /// 通常: 並び替え・選択・設定 / 並び替え中: 完了・選択・設定 / 選択中: ★・★斜線・選択
-    private var pill: some View {
-        Pill {
-            switch mode {
-            case .select:
-                PillButton(title: "お気に入りに追加", symbol: "star.fill", isEnabled: hasSelection) {
-                    onFavorite(true)
-                }
-                PillButton(title: "お気に入りから外す", symbol: "star.slash.fill", isEnabled: hasSelection) {
-                    onFavorite(false)
-                }
-            case .reorder:
-                PillTextButton(title: "完了") { setMode(.normal) }
-            case .normal:
-                PillButton(title: "並び替え", symbol: "line.3.horizontal.decrease") { setMode(.reorder) }
-            }
-            PillButton(title: "選択", symbol: mode == .select ? "checkmark.app.fill" : "checkmark.app") {
-                setMode(mode == .select ? .normal : .select)
-            }
-            if mode != .select {
-                PillButton(title: "設定", symbol: "gearshape", action: onSettings)
-            }
+    /// モードが変わるたびにボタンを作り直し、グループ内のアイコンが消える不具合を避ける。
+    @ViewBuilder
+    private var buttons: some View {
+        switch mode {
+        case .select:
+            Button("お気に入りに追加", systemImage: "star.fill") { onFavorite(true) }
+                .disabled(!hasSelection)
+                .id("favorite-on")
+            Button("お気に入りから外す", systemImage: "star.slash.fill") { onFavorite(false) }
+                .disabled(!hasSelection)
+                .id("favorite-off")
+        case .reorder:
+            Button("完了") { setMode(.normal) }
+                .fontWeight(.semibold)
+                .id("reorder-done")
+        case .normal:
+            Button("並び替え", systemImage: "line.3.horizontal.decrease") { setMode(.reorder) }
+                .id("reorder")
+        }
+        Button("選択", systemImage: mode == .select ? "checkmark.app.fill" : "checkmark.app") {
+            setMode(mode == .select ? .normal : .select)
+        }
+        .id(mode == .select ? "select-on" : "select-off")
+        if mode != .select {
+            Button("設定", systemImage: "gearshape", action: onSettings)
+                .id("settings")
         }
     }
 
