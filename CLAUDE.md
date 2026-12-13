@@ -1,0 +1,35 @@
+# QYOBI — Claude向けメモ
+
+PCがなくても（claude.ai/code のクラウドセッションなどから）続きの作業とpushができるように、決まりごとをまとめる。
+
+## 進め方
+
+- 返事も質問も日本語で。不明な点や相談はどんどん訊く
+- 変更したら `main` にコミットしてpushしてよい（pushまでが依頼に含まれていることが多い）
+- pushすると GitHub Actions（`.github/workflows/build.yml`、`macos-26`）がビルドし、リリース `build-N` に `QYOBI.ipa` を付ける。SideStoreは `releases/latest/download/QYOBI.ipa` から入れる
+- ローカルではビルドできない（Windows／クラウド）。コンパイルの確認はActionsの結果で行う。pushしたらビルドが成功したか確かめて伝える
+  - `curl -s https://api.github.com/repos/ffuime/qyobi/actions/runs?per_page=1`
+- 実機での確認はユーザーがする。確かめてほしい点を具体的に伝える
+- コミットの作成者名は `ffuime`、末尾に `Co-Authored-By` を付ける
+
+## プロジェクト
+
+- SwiftUI、iOS 18以上（Xcode 26 SDK。iOS 26のLiquid Glassは `#available(iOS 26, *)` で分ける）
+- XcodeGen：`project.yml` からプロジェクトとInfo.plistを作る（どちらもgitに入れない）。権限の説明文などは `project.yml` の `info.properties` に書く
+- `QYOBI/App` 起動とタブ、`QYOBI/Portal` ホーム・ウィジェット・検索・設定、`QYOBI/MiniApps/<アプリ>` 各ミニアプリ
+- アプリを足すとき：`QYOBI/Portal/MiniApp.swift` の `MiniAppRegistry` に1件と、`destination(for:)`・`widget(for:)` に画面を追加。アイコンは `Assets.xcassets/<名前>Icon.imageset`
+- アプリは各タブのNavigationStackに標準のpush遷移で開く。アプリの中ではタブバーと戻るボタンを隠し、左端スワイプで戻る（`QYOBIApp.swift` の `miniAppDestinations`）
+- 各アプリの設定はそのアプリの中に置く
+
+## UIの好み
+
+- ネイティブの部品を使う（グループ化したツールバー、標準のシート、標準のpush遷移）。自作のピルなどは避ける
+- アイコンの指定は `[SF Symbol名]` の形で来る。その名前をそのまま使う
+- 黒背景の完了ボタン（ダークでは白背景）：`.tint(.primary)` ＋ `.foregroundStyle(Color(.systemBackground))`、iOS 26は `.glassProminent`
+- シートの閉じるボタンは左上の `xmark`
+- 削除はアイコンまで赤
+
+## ミニアプリ
+
+- Flicul（`MiniApps/Flicul`）：フリック電卓
+- Memp（`MiniApps/Memp`）：シンプルメモ。本文はUITextViewで、書式は `memp.*` の属性で持ち `MempText.render` で見た目を作る。文字を変える操作は `MempEditorController.replace` を通す（取り消しのため）。日本語の変換中（`markedTextRange`）は本文の属性をさわらない
