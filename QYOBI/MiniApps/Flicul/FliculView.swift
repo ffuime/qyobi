@@ -3,7 +3,6 @@ import UIKit
 
 /// フリック電卓 Flicul。
 struct FliculView: View {
-    @Environment(\.closeMiniApp) private var closeApp
     @StateObject private var model = FliculModel()
 
     /// サイドバーの開き具合（0 = 閉じている, 1 = 開いている）
@@ -47,23 +46,22 @@ struct FliculView: View {
             .background(Color(.secondarySystemBackground))
             .ignoresSafeArea()
         }
+        // QYOBI共通のツールバーに履歴ボタンを足す（×は共通側にある）
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("履歴", systemImage: "clock.arrow.circlepath") {
+                    setSidebar(open: !isSidebarOpen)
+                }
+            }
+        }
     }
 
     // MARK: - 電卓
 
     private func calculator(insets: EdgeInsets) -> some View {
         VStack(spacing: 0) {
-            HStack {
-                FliculCircleButton(title: "履歴", symbol: "clock.arrow.circlepath") {
-                    setSidebar(open: true)
-                }
-                Spacer()
-                FliculCircleButton(title: "閉じる", symbol: "xmark") {
-                    closeApp()
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, insets.top + 8)
+            // 共通ツールバーの下から
+            Color.clear.frame(height: insets.top)
 
             // 計算式より上の空きエリア：左右にスライドするとカーソルが動く
             Color.clear
@@ -345,31 +343,6 @@ private struct FliculSidebar: View {
         }
         .confirmationDialog("履歴をすべて消去しますか？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("消去", role: .destructive) { model.clearHistory() }
-        }
-    }
-}
-
-// MARK: - 部品
-
-private struct FliculCircleButton: View {
-    let title: String
-    let symbol: String
-    let action: () -> Void
-
-    var body: some View {
-        let button = Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .frame(width: 30, height: 30)
-        }
-        .buttonBorderShape(.circle)
-        .tint(.primary)
-        .accessibilityLabel(title)
-
-        if #available(iOS 26, *) {
-            button.buttonStyle(.glass)
-        } else {
-            button.buttonStyle(.bordered)
         }
     }
 }

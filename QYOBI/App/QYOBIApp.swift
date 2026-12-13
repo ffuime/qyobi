@@ -52,8 +52,7 @@ struct RootView: View {
             .accessibilityHidden(isAppOpen)
 
             if let appID = router.openApp {
-                MiniAppRegistry.destination(for: appID)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                MiniAppHost(appID: appID)
                     .background {
                         Rectangle()
                             .fill(Color(.systemBackground))
@@ -66,6 +65,26 @@ struct RootView: View {
                     .zIndex(1)
                     .accessibilityAddTraits(.isModal)
             }
+        }
+    }
+}
+
+/// すべてのアプリで共通のツールバーを持つ入れ物。
+/// 右上の×（閉じる）はここで置く。アプリは自分の操作を `.toolbar` で同じツールバーに足す。
+struct MiniAppHost: View {
+    let appID: String
+    @EnvironmentObject private var router: AppRouter
+
+    var body: some View {
+        NavigationStack {
+            MiniAppRegistry.destination(for: appID)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("閉じる", systemImage: "xmark") { router.close() }
+                    }
+                }
         }
     }
 }
