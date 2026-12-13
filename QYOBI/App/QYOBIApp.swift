@@ -7,6 +7,11 @@ struct QYOBIApp: App {
     @StateObject private var router = AppRouter()
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
 
+    init() {
+        // 遷移のあいだタブバーの写しをスライドさせる（TabBarTransition.swift）
+        TabBarTransition.install()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
