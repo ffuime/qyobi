@@ -84,7 +84,7 @@ struct PortalSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完了") { dismiss() }
+                    Button("閉じる", systemImage: "xmark") { dismiss() }
                 }
             }
         }
@@ -104,7 +104,7 @@ struct MiniAppSettingsSheet<Content: View>: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("完了") { dismiss() }
+                        Button("閉じる", systemImage: "xmark") { dismiss() }
                     }
                 }
         }
