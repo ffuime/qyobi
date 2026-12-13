@@ -3,18 +3,21 @@ import UIKit
 
 /// フリック電卓 Flicul。
 struct FliculView: View {
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeMiniApp) private var closeApp
     @StateObject private var model = FliculModel()
 
     /// サイドバーの開き具合（0 = 閉じている, 1 = 開いている）
     @State private var sidebarProgress: CGFloat = 0
+    @State private var isSidebarOpen = false
     @State private var dragStartProgress: CGFloat?
+    @State private var cursorDragStart: Int?
 
     var body: some View {
         GeometryReader { geo in
             let insets = geo.safeAreaInsets
             let sidebarWidth = min(geo.size.width * 0.8, 340)
             let p = sidebarProgress
+            let corner = 44 * min(p * 4, 1)
 
             ZStack(alignment: .topLeading) {
                 FliculSidebar(model: model, insets: insets) { entry in
@@ -30,18 +33,20 @@ struct FliculView: View {
                 // 前の画面へ戻る途中で止めたように、電卓の画面ごと右へずらす
                 calculator(insets: insets)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemBackground))
+                    .background {
+                        // 影は単純な図形だけに付けて、ドラッグ中の描画を軽くする
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .fill(Color(.systemBackground))
+                            .shadow(color: .black.opacity(0.3 * p), radius: 24)
+                    }
                     .overlay(Color.black.opacity(0.3 * p).allowsHitTesting(false))
-                    .clipShape(RoundedRectangle(cornerRadius: 44 * min(p * 4, 1), style: .continuous))
-                    .shadow(color: .black.opacity(0.3 * p), radius: 24)
+                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
                     .overlay(alignment: .leading) { sidebarHandle(width: sidebarWidth) }
                     .offset(x: sidebarWidth * p)
             }
             .background(Color(.secondarySystemBackground))
             .ignoresSafeArea()
         }
-        .toolbar(.hidden, for: .navigationBar, .tabBar)
-        .navigationBarBackButtonHidden(true)
     }
 
     // MARK: - 電卓
@@ -54,13 +59,17 @@ struct FliculView: View {
                 }
                 Spacer()
                 FliculCircleButton(title: "閉じる", symbol: "xmark") {
-                    dismiss()
+                    closeApp()
                 }
             }
             .padding(.horizontal, 20)
             .padding(.top, insets.top + 8)
 
-            Spacer(minLength: 16)
+            // 計算式より上の空きエリア：左右にスライドするとカーソルが動く
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(cursorSlide)
 
             display
                 .padding(.horizontal, 24)
@@ -70,49 +79,108 @@ struct FliculView: View {
                 .padding(.top, 40)
                 .padding(.bottom, insets.bottom + 16)
         }
-        // キー以外のどこでも、左にスワイプすると1文字消す（キーは自分のフリックが優先される）
+        // 5と8以外のどこでも、左にフリックすると1文字消す（キーは自分の操作が優先される）
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 20)
                 .onEnded { value in
                     let t = value.translation
                     guard t.width < -40, abs(t.width) > abs(t.height) else { return }
-                    model.backspace()
-                    UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                    backspace()
                 }
         )
     }
 
-    /// キーボードのすぐ上：薄く小さい計算式と、太く大きい結果。すべて右寄せ。
-    /// 長押しでクリア（計算は履歴に残る）。
+    /// キーボードのすぐ上：薄く小さい計算式（_ が入力位置）と、太く大きい結果。すべて右寄せ。
+    /// 計算式の文字をタップするとその位置にカーソルが動く。結果の長押しでクリア（計算は履歴に残る）。
     private var display: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            Text(model.expression.isEmpty ? " " : model.expression)
-                .font(.system(size: 22, weight: .regular, design: .rounded))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.head)
+            expressionLine
             Text(model.resultText)
                 .font(.system(size: 80, weight: .bold, design: .rounded))
                 .lineLimit(1)
                 .minimumScaleFactor(0.3)
                 .contentTransition(.numericText())
                 .animation(.snappy, value: model.resultText)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .contentShape(Rectangle())
+                .onLongPressGesture(minimumDuration: 0.5) {
+                    withAnimation(.snappy) { model.clear() }
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+                .accessibilityAction(named: "クリア") { model.clear() }
+                .accessibilityAction(named: "1文字消す") { model.backspace() }
         }
-        .frame(maxWidth: .infinity, minHeight: 140, alignment: .bottomTrailing)
-        .multilineTextAlignment(.trailing)
-        .contentShape(Rectangle())
-        .onLongPressGesture(minimumDuration: 0.5) {
-            withAnimation(.snappy) { model.clear() }
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var expressionLine: some View {
+        let chars = Array(model.expression)
+        let font = Font.system(size: 22, weight: .regular, design: .rounded)
+        return GeometryReader { geo in
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(0...chars.count, id: \.self) { i in
+                            if i == model.cursor {
+                                FliculCursor()
+                                    .id("cursor")
+                            }
+                            if i < chars.count {
+                                Text(String(chars[i]))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.vertical, 6)
+                                    .overlay {
+                                        // 文字の左半分ならその前、右半分ならその後ろにカーソルを置く
+                                        HStack(spacing: 0) {
+                                            Color.clear.contentShape(Rectangle())
+                                                .onTapGesture { moveCursor(to: i) }
+                                            Color.clear.contentShape(Rectangle())
+                                                .onTapGesture { moveCursor(to: i + 1) }
+                                        }
+                                    }
+                            }
+                        }
+                    }
+                    .font(font)
+                    .frame(minWidth: geo.size.width, alignment: .trailing)
+                }
+                .scrollDisabled(true)
+                .defaultScrollAnchor(.trailing)
+                .onChange(of: model.cursor) {
+                    withAnimation(.snappy) { proxy.scrollTo("cursor", anchor: .center) }
+                }
+            }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAction(named: "クリア") { model.clear() }
-        .accessibilityAction(named: "1文字消す") { model.backspace() }
+        .frame(height: 40)
+    }
+
+    private var cursorSlide: some Gesture {
+        DragGesture(minimumDistance: 6)
+            .onChanged { value in
+                if cursorDragStart == nil { cursorDragStart = model.cursor }
+                guard let start = cursorDragStart else { return }
+                let steps = Int((value.translation.width / 16).rounded())
+                moveCursor(to: start + steps)
+            }
+            .onEnded { _ in cursorDragStart = nil }
+    }
+
+    private func moveCursor(to position: Int) {
+        let before = model.cursor
+        model.moveCursor(to: position)
+        if model.cursor != before {
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
+    }
+
+    private func backspace() {
+        model.backspace()
+        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
     }
 
     /// 上から 123 / 456 / 789 / 0(2つ分) .　ボタンは正方形で、左右に余白ができる。
-    /// 5：左 + ・上 × ・右 ÷ ・下 −　8：左 ( ・右 )
+    /// 5：左 + ・上 × ・右 ÷ ・下 −　8：左 ( ・右 )　それ以外のキーは左フリックで1文字消す。
     private var keypad: some View {
         Grid(horizontalSpacing: FlickKey.spacing, verticalSpacing: FlickKey.spacing) {
             GridRow {
@@ -136,7 +204,12 @@ struct FliculView: View {
     }
 
     private func key(_ label: String, flicks: [FlickDirection: String] = [:], columns: Int = 1) -> some View {
-        FlickKey(label: label, flicks: flicks, columns: columns) { model.input($0) }
+        FlickKey(
+            label: label,
+            flicks: flicks,
+            columns: columns,
+            onSwipeLeft: flicks.isEmpty ? { model.backspace() } : nil
+        ) { model.input($0) }
     }
 
     // MARK: - サイドバー
@@ -144,7 +217,7 @@ struct FliculView: View {
     /// 閉じているときは左端の細い帯（端からのスワイプ用）、開いているときは電卓全体を覆って閉じる操作を受ける。
     @ViewBuilder
     private func sidebarHandle(width: CGFloat) -> some View {
-        if sidebarProgress > 0 {
+        if isSidebarOpen || sidebarProgress > 0 {
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture { setSidebar(open: false) }
@@ -158,8 +231,9 @@ struct FliculView: View {
         }
     }
 
+    /// 動く画面の上で測ると値が揺れて画面が暴れるので、画面全体の座標で測る。
     private func sidebarDrag(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 10)
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { value in
                 if dragStartProgress == nil {
                     // 縦スクロールは無視する
@@ -167,7 +241,14 @@ struct FliculView: View {
                     dragStartProgress = sidebarProgress
                 }
                 guard let start = dragStartProgress else { return }
-                sidebarProgress = min(max(start + value.translation.width / width, 0), 1)
+                let next = min(max(start + value.translation.width / width, 0), 1)
+                // 開く／閉じるの境目をまたいだら軽く知らせる
+                if (sidebarProgress < 0.5) != (next < 0.5) {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { sidebarProgress = next }
             }
             .onEnded { value in
                 guard let start = dragStartProgress else { return }
@@ -178,9 +259,26 @@ struct FliculView: View {
     }
 
     private func setSidebar(open: Bool) {
+        if open != isSidebarOpen {
+            isSidebarOpen = open
+            UIImpactFeedbackGenerator(style: open ? .medium : .light).impactOccurred()
+        }
         withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
             sidebarProgress = open ? 1 : 0
         }
+    }
+}
+
+/// 入力位置を示す、点滅する下線。
+private struct FliculCursor: View {
+    var body: some View {
+        Text("_")
+            .foregroundStyle(.primary)
+            .phaseAnimator([1.0, 0.15]) { content, opacity in
+                content.opacity(opacity)
+            } animation: { _ in
+                .easeInOut(duration: 0.55)
+            }
     }
 }
 

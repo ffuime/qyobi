@@ -18,16 +18,22 @@ struct SearchView: View {
     var body: some View {
         NavigationStack {
             List(results) { app in
-                NavigationLink(value: app.id) {
+                Button { router.open(app.id) } label: {
                     HStack(spacing: 12) {
                         MiniAppIcon(app: app, size: 32)
                         Text(app.name)
+                            .foregroundStyle(.primary)
                         if store.isFavorite(app.id) {
                             Image(systemName: "star.fill")
                                 .font(.caption)
                                 .foregroundStyle(.yellow)
                         }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
                     }
+                    .contentShape(Rectangle())
                 }
             }
             .overlay {
@@ -37,9 +43,6 @@ struct SearchView: View {
             }
             .navigationTitle("検索")
             .searchable(text: $router.searchQuery, prompt: "アプリを検索")
-            .navigationDestination(for: String.self) { id in
-                MiniAppRegistry.destination(for: id)
-            }
         }
     }
 }

@@ -26,13 +26,15 @@ enum FlickDirection: CaseIterable, Hashable {
 /// 指を離しすぎると入力を取り消す。
 struct FlickKey: View {
     /// 基本の大きさ。ボタンは1辺がこの長さの正方形（0は2つ分の幅）。
-    static let size: CGFloat = 74
-    static let spacing: CGFloat = 14
+    static let size: CGFloat = 84
+    static let spacing: CGFloat = 16
 
     let label: String
     var flicks: [FlickDirection: String] = [:]
     /// 何列分の幅か（0キーは2）。文字は1列目の中央に置く。
     var columns = 1
+    /// 左にフリックしたときの動作（左フリックに記号がないキーのみ。バックスペースに使う）
+    var onSwipeLeft: (() -> Void)?
     let onInput: (String) -> Void
 
     @State private var bubbleOffset: CGSize = .zero
@@ -160,10 +162,15 @@ struct FlickKey: View {
             }
             .onEnded { value in
                 let distance = hypot(value.translation.width, value.translation.height)
+                let t = value.translation
+                let isLeftSwipe = t.width < -threshold * 1.5 && abs(t.width) > abs(t.height)
                 if !isCancelled {
                     if let dir = direction, let symbol = flicks[dir] {
                         onInput(symbol)
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    } else if isLeftSwipe, flicks[.left] == nil, let onSwipeLeft {
+                        onSwipeLeft()
+                        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
                     } else if distance < 44 {
                         onInput(label)
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()

@@ -17,7 +17,7 @@ struct HomeView: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 4)
 
     var body: some View {
-        NavigationStack(path: $router.appsPath) {
+        NavigationStack {
             // グリッドをListの行に入れると長押しで行ごと持ち上がるため、
             // 全体はScrollViewにして、お気に入りだけ高さ固定のListを埋め込む。
             ScrollView {
@@ -53,9 +53,6 @@ struct HomeView: View {
             ))
             .sheet(isPresented: $showSettings) {
                 PortalSettingsView()
-            }
-            .navigationDestination(for: String.self) { id in
-                MiniAppRegistry.destination(for: id)
             }
             .onChange(of: mode) {
                 selection = []
@@ -184,7 +181,7 @@ struct HomeView: View {
     private func tap(_ id: String) {
         switch mode {
         case .normal:
-            router.appsPath.append(id)
+            router.open(id)
         case .select:
             if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
         case .reorder:
@@ -247,8 +244,9 @@ private struct HomeToolbar: ViewModifier {
     @ViewBuilder
     private var doneButton: some View {
         let button = Button("並び替えを終了", systemImage: "checkmark") { setMode(.normal) }
-            .tint(.black)
-            .foregroundStyle(.white)
+            // ライトは黒、ダークは白の背景
+            .tint(.primary)
+            .foregroundStyle(Color(.systemBackground))
         if #available(iOS 26, *) {
             button.buttonStyle(.glassProminent)
         } else {

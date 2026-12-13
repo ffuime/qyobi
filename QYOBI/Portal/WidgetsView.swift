@@ -6,11 +6,11 @@ struct WidgetsView: View {
     @EnvironmentObject private var router: AppRouter
 
     var body: some View {
-        NavigationStack(path: $router.widgetsPath) {
+        NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     ForEach(store.orderedApps) { app in
-                        Button { router.widgetsPath.append(app.id) } label: {
+                        Button { router.open(app.id) } label: {
                             WidgetCard(app: app)
                         }
                         .buttonStyle(.plain)
@@ -21,9 +21,6 @@ struct WidgetsView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("ウィジェット")
-            .navigationDestination(for: String.self) { id in
-                MiniAppRegistry.destination(for: id)
-            }
         }
     }
 }

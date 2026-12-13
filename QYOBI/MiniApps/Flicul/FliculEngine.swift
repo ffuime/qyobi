@@ -150,6 +150,8 @@ final class FliculModel: ObservableObject {
     @Published private(set) var expression: String {
         didSet { defaults.set(expression, forKey: FliculStorage.expressionKey) }
     }
+    /// 入力位置（0 = 先頭、expression.count = 末尾）。
+    @Published private(set) var cursor: Int
     @Published private(set) var history: [FliculHistoryEntry] {
         didSet {
             if let data = try? JSONEncoder().encode(history) {
@@ -162,7 +164,9 @@ final class FliculModel: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        expression = defaults.string(forKey: FliculStorage.expressionKey) ?? ""
+        let saved = defaults.string(forKey: FliculStorage.expressionKey) ?? ""
+        expression = saved
+        cursor = saved.count
         history = FliculStorage.decodeHistory(defaults.data(forKey: FliculStorage.historyKey))
     }
 
@@ -180,50 +184,68 @@ final class FliculModel: ObservableObject {
             || expression.contains(FliculSymbol.open)
     }
 
-    /// いま入力中の数（末尾の数字と小数点のかたまり）。
-    private var currentNumber: Substring {
-        expression.reversed().prefix { $0.isNumber || $0 == FliculSymbol.dot }.reversed().reduce(into: Substring()) { $0.append($1) }
+    private static func isNumberPart(_ c: Character) -> Bool {
+        c.isNumber || c == FliculSymbol.dot
     }
+
+    // MARK: カーソル
+
+    func moveCursor(to position: Int) {
+        cursor = min(max(position, 0), expression.count)
+    }
+
+    // MARK: 入力（カーソルの位置に入れる）
 
     func input(_ key: String) {
         guard let symbol = key.first else { return }
-        var e = expression
-        let last = e.last
+        let chars = Array(expression)
+        let at = min(cursor, chars.count)
+        var pre = String(chars[..<at])
+        let post = String(chars[at...])
+        let last = pre.last
+        // カーソルをまたいだ、いま入力中の数
+        let numberBefore = String(pre.reversed().prefix(while: Self.isNumberPart).reversed())
+        let numberAfter = String(post.prefix(while: Self.isNumberPart))
 
         if symbol.isNumber {
-            if last == FliculSymbol.close { e.append(FliculSymbol.times) }
-            if currentNumber == "0" { e.removeLast() }
-            e.append(symbol)
+            if last == FliculSymbol.close { pre.append(FliculSymbol.times) }
+            if numberBefore == "0" && numberAfter.isEmpty { pre.removeLast() }
+            pre.append(symbol)
         } else if symbol == FliculSymbol.dot {
-            if last == FliculSymbol.close { e.append(FliculSymbol.times) }
-            let number = currentNumber
-            guard !number.contains(FliculSymbol.dot) else { return }
-            if number.isEmpty { e.append("0") }
-            e.append(FliculSymbol.dot)
+            if last == FliculSymbol.close { pre.append(FliculSymbol.times) }
+            guard !(numberBefore + numberAfter).contains(FliculSymbol.dot) else { return }
+            if numberBefore.isEmpty { pre.append("0") }
+            pre.append(FliculSymbol.dot)
         } else if symbol == FliculSymbol.minus {
             if last == FliculSymbol.minus { return }
-            if last == FliculSymbol.plus || last == FliculSymbol.dot { e.removeLast() }
-            e.append(FliculSymbol.minus)
+            if last == FliculSymbol.plus || last == FliculSymbol.dot { pre.removeLast() }
+            pre.append(FliculSymbol.minus)
         } else if FliculSymbol.operators.contains(symbol) {
-            while let l = e.last, FliculSymbol.operators.contains(l) || l == FliculSymbol.dot { e.removeLast() }
-            guard let l = e.last, l != FliculSymbol.open else { return }
-            e.append(symbol)
+            while let l = pre.last, FliculSymbol.operators.contains(l) || l == FliculSymbol.dot { pre.removeLast() }
+            guard let l = pre.last, l != FliculSymbol.open else { return }
+            pre.append(symbol)
         } else if symbol == FliculSymbol.open {
             if let l = last, l.isNumber || l == FliculSymbol.close || l == FliculSymbol.dot {
-                e.append(FliculSymbol.times)
+                pre.append(FliculSymbol.times)
             }
-            e.append(FliculSymbol.open)
+            pre.append(FliculSymbol.open)
         } else if symbol == FliculSymbol.close {
-            let unclosed = e.filter { $0 == FliculSymbol.open }.count - e.filter { $0 == FliculSymbol.close }.count
+            let unclosed = pre.filter { $0 == FliculSymbol.open }.count - pre.filter { $0 == FliculSymbol.close }.count
             guard unclosed > 0, let l = last, l.isNumber || l == FliculSymbol.close else { return }
-            e.append(FliculSymbol.close)
+            pre.append(FliculSymbol.close)
         }
-        expression = e
+        expression = pre + post
+        cursor = pre.count
     }
 
+    /// カーソルの前の1文字を消す。
     func backspace() {
-        guard !expression.isEmpty else { return }
-        expression.removeLast()
+        guard cursor > 0, !expression.isEmpty else { return }
+        var chars = Array(expression)
+        let at = min(cursor, chars.count)
+        chars.remove(at: at - 1)
+        expression = String(chars)
+        cursor = at - 1
     }
 
     /// 結果を消す。計算になっていれば履歴に残す。
@@ -233,10 +255,12 @@ final class FliculModel: ObservableObject {
             history = Array(([entry] + history).prefix(FliculStorage.historyLimit))
         }
         expression = ""
+        cursor = 0
     }
 
     func restore(_ entry: FliculHistoryEntry) {
         expression = entry.expression
+        cursor = expression.count
     }
 
     func clearHistory() {
