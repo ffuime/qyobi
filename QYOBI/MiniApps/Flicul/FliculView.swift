@@ -18,18 +18,18 @@ struct FliculView: View {
             let p = sidebarProgress
             let corner = 44 * min(p * 4, 1)
 
-            ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topTrailing) {
                 FliculSidebar(model: model, insets: insets) { entry in
                     model.restore(entry)
                     setSidebar(open: false)
                 }
                 .frame(width: sidebarWidth)
                 .frame(maxHeight: .infinity)
-                .offset(x: -40 * (1 - p))
+                .offset(x: 40 * (1 - p))
                 .opacity(0.3 + 0.7 * p)
                 .simultaneousGesture(sidebarDrag(width: sidebarWidth))
 
-                // 前の画面へ戻る途中で止めたように、電卓の画面ごと右へずらす
+                // 右から履歴が出てくるように、電卓の画面ごと左へずらす
                 calculator(insets: insets)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background {
@@ -40,16 +40,16 @@ struct FliculView: View {
                     }
                     .overlay(Color.black.opacity(0.3 * p).allowsHitTesting(false))
                     .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-                    .overlay(alignment: .leading) { sidebarHandle(width: sidebarWidth) }
-                    .offset(x: sidebarWidth * p)
+                    .overlay(alignment: .trailing) { sidebarHandle(width: sidebarWidth) }
+                    .offset(x: -sidebarWidth * p)
             }
             .background(Color(.secondarySystemBackground))
             .ignoresSafeArea()
         }
-        // 標準のナビゲーションバー：左上に戻るボタンと履歴ボタン
+        // 標準のナビゲーションバー：左上に戻るボタン、右上に履歴ボタン
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("履歴", systemImage: "clock.arrow.circlepath") {
                     setSidebar(open: !isSidebarOpen)
                 }
@@ -213,7 +213,7 @@ struct FliculView: View {
 
     // MARK: - サイドバー
 
-    /// 閉じているときは左端の細い帯（端からのスワイプ用）、開いているときは電卓全体を覆って閉じる操作を受ける。
+    /// 閉じているときは右端の細い帯（端からのスワイプ用）、開いているときは電卓全体を覆って閉じる操作を受ける。
     @ViewBuilder
     private func sidebarHandle(width: CGFloat) -> some View {
         if isSidebarOpen || sidebarProgress > 0 {
@@ -231,6 +231,7 @@ struct FliculView: View {
     }
 
     /// 動く画面の上で測ると値が揺れて画面が暴れるので、画面全体の座標で測る。
+    /// 履歴は右から出るので、左へ動かすと開き、右へ動かすと閉じる。
     private func sidebarDrag(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { value in
@@ -240,7 +241,7 @@ struct FliculView: View {
                     dragStartProgress = sidebarProgress
                 }
                 guard let start = dragStartProgress else { return }
-                let next = min(max(start + value.translation.width / width, 0), 1)
+                let next = min(max(start - value.translation.width / width, 0), 1)
                 // 開く／閉じるの境目をまたいだら軽く知らせる
                 if (sidebarProgress < 0.5) != (next < 0.5) {
                     UISelectionFeedbackGenerator().selectionChanged()
@@ -252,7 +253,7 @@ struct FliculView: View {
             .onEnded { value in
                 guard let start = dragStartProgress else { return }
                 dragStartProgress = nil
-                let predicted = start + value.predictedEndTranslation.width / width
+                let predicted = start - value.predictedEndTranslation.width / width
                 setSidebar(open: predicted > 0.5)
             }
     }
