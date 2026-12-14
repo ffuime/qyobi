@@ -56,6 +56,8 @@ struct MempListScreen: View {
                 gridContent(sections, folders: folders)
             }
         }
+        // ツールバーやホームバーの下まで広げ、中身はその後ろに透けてスクロールする
+        .ignoresSafeArea(.container, edges: .vertical)
         // 中身が空でも画面いっぱいに広げる
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())

@@ -162,8 +162,16 @@ extension EnvironmentValues {
 }
 
 /// SwiftUIの画面を載せる入れ物。ナビゲーションから外れたら onPop を呼ぶ。
+/// 画面はバーの下まで広げ、左上の「<」は出さない（左端スワイプで戻る）。
 class ScreenHostingController: UIHostingController<AnyView> {
     var onPop: (() -> Void)?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        edgesForExtendedLayout = .all
+        extendedLayoutIncludesOpaqueBars = true
+        navigationItem.hidesBackButton = true
+    }
 
     override func didMove(toParent parent: UIViewController?) {
         super.didMove(toParent: parent)
@@ -174,7 +182,7 @@ class ScreenHostingController: UIHostingController<AnyView> {
     }
 }
 
-/// 開いたアプリの最初の画面。戻るボタンは出さない（左端スワイプで戻る）。
+/// 開いたアプリの最初の画面。
 final class MiniAppHostingController: ScreenHostingController {
     let appID: String
 
