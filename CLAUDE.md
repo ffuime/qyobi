@@ -34,3 +34,4 @@ PCがなくても（claude.ai/code のクラウドセッションなどから）
 - Flicul（`MiniApps/Flicul`）：フリック電卓
 - Memp（`MiniApps/Memp`）：シンプルメモ。本文はUITextViewで、書式は `memp.*` の属性で持ち `MempText.render` で見た目を作る。文字を変える操作は `MempEditorController.replace` を通す（取り消しのため）。日本語の変換中（`markedTextRange`）は本文の属性をさわらない
 - Sution（`MiniApps/Sution`）：サブスク管理。支払い日は `SutionSubscription.payments(from:to:)`（更新日から周期ごと。トライアル中は終了日の翌日が更新日）。人気のサービスは `SutionCatalog`、アイコンは `SutionAppStore`（iTunes Search API）
+- Kono（`MiniApps/Kono`）：ToDo。ブランドカラー #E26239。チェックしたものは3秒間 `KonoStore.lingering` でもとのリストに残す（もう一度押すと取り消し）

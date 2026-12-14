@@ -36,6 +36,12 @@ enum MiniAppRegistry {
             icon: .image("SutionIcon"),
             keywords: ["sution", "subscription", "サブスク", "さぶすく", "定期", "支払い", "更新日"]
         ),
+        MiniApp(
+            id: "kono",
+            name: "Kono",
+            icon: .image("KonoIcon"),
+            keywords: ["kono", "todo", "task", "ToDo", "タスク", "やること", "チェック", "リスト"]
+        ),
     ]
 
     static func app(_ id: String) -> MiniApp? {
@@ -51,6 +57,8 @@ enum MiniAppRegistry {
             MempView()
         case "sution":
             SutionView()
+        case "kono":
+            KonoView()
         default:
             ContentUnavailableView("アプリが見つかりません", systemImage: "questionmark.app")
         }
@@ -66,6 +74,8 @@ enum MiniAppRegistry {
             MempWidget()
         case "sution":
             SutionWidget()
+        case "kono":
+            KonoWidget()
         default:
             EmptyView()
         }
