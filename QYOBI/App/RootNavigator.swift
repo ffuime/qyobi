@@ -126,6 +126,7 @@ final class QYOBINavigator {
     func wrap<V: View>(_ view: V) -> AnyView {
         AnyView(
             view
+                .navigationBarBackButtonHidden(true)
                 .tint(.primary)
                 .environmentObject(store)
                 .environmentObject(router)
@@ -225,10 +226,15 @@ private struct QYOBIDestination<Item: Hashable, Destination: View>: ViewModifier
 }
 
 /// 戻るボタンを隠すと左端スワイプの「戻る」も止まるので、前の画面があるときは効くようにする。
+/// 戻るスワイプは左端からだけにする（iOS 26の、画面のどこからでも戻れるスワイプは止める。
+/// リストの右スワイプなどを邪魔しないため）。
 extension UINavigationController: UIGestureRecognizerDelegate {
     override open func viewDidLoad() {
         super.viewDidLoad()
         interactivePopGestureRecognizer?.delegate = self
+        if #available(iOS 26, *) {
+            interactiveContentPopGestureRecognizer?.isEnabled = false
+        }
     }
 
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {

@@ -25,6 +25,15 @@ struct SutionCycle: Codable, Hashable {
         }
     }
 
+    /// 1年あたりの回数
+    var perYear: Double {
+        switch unit {
+        case .week: return 365.0 / 7.0 / Double(count)
+        case .month: return 12.0 / Double(count)
+        case .year: return 1.0 / Double(count)
+        }
+    }
+
     /// 基準日から k 回ぶん進めた日（k は負でもよい）。月末は自動で丸める。
     func date(_ k: Int, from anchor: Date) -> Date {
         let cal = Calendar.current
@@ -43,6 +52,8 @@ enum SutionIcon: Codable, Hashable {
     /// アプリの中に保存した画像（App Storeから取ったものも、自分の画像も）
     case image(String)
     case symbol(String)
+    /// SF Symbolと背景色（色は "#RRGGBB"）
+    case tinted(String, String)
 }
 
 // MARK: - サブスク
@@ -310,4 +321,19 @@ enum JapaneseHolidays {
         let firstMonday = 1 + (9 - weekday) % 7
         return firstMonday + 7 * (n - 1)
     }
+}
+
+extension Color {
+    /// "#RRGGBB" から
+    init(sutionHex hex: String) {
+        let value = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0x8E8E93
+        self.init(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
+    }
+
+    /// Sutionの赤（#FF4A4B）
+    static let sutionRed = Color(sutionHex: "#FF4A4B")
 }

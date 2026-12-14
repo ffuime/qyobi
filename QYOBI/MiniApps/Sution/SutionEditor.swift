@@ -129,8 +129,8 @@ struct SutionEditor: View {
                         icon = .image(file)
                     }
                 case .symbol:
-                    SutionSymbolPicker(selection: currentSymbol) { symbol in
-                        icon = .symbol(symbol)
+                    SutionSymbolPicker(initialSymbol: currentSymbol, initialColor: currentColor) { symbol, color in
+                        icon = .tinted(symbol, color)
                     }
                 }
             }
@@ -175,21 +175,28 @@ struct SutionEditor: View {
     }
 
     private var currentSymbol: String? {
-        if case .symbol(let symbol) = icon { return symbol }
+        switch icon {
+        case .symbol(let symbol), .tinted(let symbol, _): return symbol
+        default: return nil
+        }
+    }
+
+    private var currentColor: String? {
+        if case .tinted(_, let color) = icon { return color }
         return nil
     }
 
     // MARK: 部品
 
-    /// 大きめのアイコン。タップで、App Store・自分の画像・SF Symbolsから選ぶ。
+    /// 大きめのアイコン。タップで、App Store・自分の画像・アイコンと色から選ぶ。
     private var iconMenu: some View {
         Menu {
             Button("App Storeから探す", systemImage: "app.badge") { iconRoute = .appStore }
             Button("画像を選ぶ", systemImage: "photo") { showPhotos = true }
-            Button("SF Symbolsから選ぶ", systemImage: "square.grid.2x2") { iconRoute = .symbol }
+            Button("アイコンと色を選ぶ", systemImage: "paintpalette") { iconRoute = .symbol }
             if icon != .none {
                 Divider()
-                Button("アイコンを外す", systemImage: "xmark.circle") { icon = .none }
+                Button("アイコンを外す", systemImage: "xmark.circle", role: .destructive) { icon = .none }
             }
         } label: {
             SutionIconView(icon: icon, name: name.isEmpty ? "?" : name, size: 92)
@@ -273,7 +280,7 @@ struct SutionEditor: View {
     @ViewBuilder
     private var saveButton: some View {
         let button = Button("保存", systemImage: "checkmark", action: save)
-            .tint(.red)
+            .tint(.sutionRed)
             .disabled(!canSave)
         if #available(iOS 26, *) {
             button.buttonStyle(.glassProminent)
@@ -493,13 +500,23 @@ struct SutionAppSearchView: View {
     }
 }
 
-// MARK: - SF Symbolsから選ぶ
+// MARK: - アイコンと色を選ぶ
 
+/// SF Symbolと背景の色を選ぶ。上に仕上がりを出し、右上の「完了」で決める。
 struct SutionSymbolPicker: View {
-    let selection: String?
-    let onPick: (String) -> Void
+    let initialSymbol: String?
+    let initialColor: String?
+    let onPick: (String, String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var symbol = "app.fill"
+    @State private var color = SutionSymbolPicker.colors[0]
     @State private var custom = ""
+    @State private var started = false
+
+    static let colors = [
+        "#FF4A4B", "#FF9500", "#FFCC00", "#34C759", "#00C7BE", "#30B0C7",
+        "#007AFF", "#5856D6", "#AF52DE", "#FF2D55", "#A2845E", "#1C1C1E",
+    ]
 
     private let symbols = [
         "music.note", "play.rectangle.fill", "tv.fill", "film.fill", "headphones", "mic.fill",
@@ -516,7 +533,31 @@ struct SutionSymbolPicker: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 20) {
+                SutionIconView(icon: .tinted(symbol, color), name: "", size: 92)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+
+                // 色
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 12) {
+                    ForEach(Self.colors, id: \.self) { hex in
+                        Button { color = hex } label: {
+                            Circle()
+                                .fill(Color(sutionHex: hex))
+                                .frame(width: 40, height: 40)
+                                .overlay {
+                                    if hex == color {
+                                        Circle().strokeBorder(Color(.systemBackground), lineWidth: 3)
+                                        Circle().strokeBorder(Color(sutionHex: hex), lineWidth: 1.5).padding(-4)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(hex)
+                    }
+                }
+
+                // 名前で入れる
                 HStack {
                     TextField("SF Symbolの名前（例: music.note）", text: $custom)
                         .textInputAutocapitalization(.never)
@@ -524,36 +565,49 @@ struct SutionSymbolPicker: View {
                         .padding(.horizontal, 12)
                         .frame(height: 40)
                         .background(Color(.tertiarySystemFill), in: Capsule())
-                    Button("決定") { choose(custom) }
-                        .disabled(UIImage(systemName: custom) == nil)
+                    Button("使う") {
+                        let name = custom.trimmingCharacters(in: .whitespaces)
+                        if UIImage(systemName: name) != nil { symbol = name }
+                    }
+                    .disabled(UIImage(systemName: custom.trimmingCharacters(in: .whitespaces)) == nil)
                 }
+
+                // よく使うもの
                 LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(symbols, id: \.self) { symbol in
-                        Button { choose(symbol) } label: {
-                            Image(systemName: symbol)
+                    ForEach(symbols, id: \.self) { item in
+                        Button { symbol = item } label: {
+                            Image(systemName: item)
                                 .font(.system(size: 22, weight: .medium))
                                 .frame(maxWidth: .infinity, minHeight: 56)
                                 .background(
                                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .fill(symbol == selection ? Color.red.opacity(0.18) : Color(.secondarySystemBackground))
+                                        .fill(item == symbol ? Color(sutionHex: color).opacity(0.2) : Color(.secondarySystemBackground))
                                 )
                                 .foregroundStyle(.primary)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(symbol)
+                        .accessibilityLabel(item)
                     }
                 }
             }
             .padding(16)
         }
-        .navigationTitle("SF Symbols")
+        .navigationTitle("アイコンと色")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func choose(_ symbol: String) {
-        let name = symbol.trimmingCharacters(in: .whitespaces)
-        guard UIImage(systemName: name) != nil else { return }
-        onPick(name)
-        dismiss()
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("完了") {
+                    onPick(symbol, color)
+                    dismiss()
+                }
+                .fontWeight(.semibold)
+            }
+        }
+        .onAppear {
+            guard !started else { return }
+            started = true
+            if let initialSymbol { symbol = initialSymbol }
+            if let initialColor { color = initialColor }
+        }
     }
 }
