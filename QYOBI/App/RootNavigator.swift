@@ -49,7 +49,7 @@ struct RootNavigator: UIViewControllerRepresentable {
         }
 
         /// ナビゲーションバーを出さないアプリ（画面の一番上から自分の中身を出す）
-        private static let barlessApps: Set<String> = ["kono"]
+        private static let barlessApps: Set<String> = []
 
         /// 検索タブのトップでは、共通のバーを隠す（検索タブは自分のバーで検索欄を出す）。
         /// バーを出さないアプリの最初の画面でも隠す。

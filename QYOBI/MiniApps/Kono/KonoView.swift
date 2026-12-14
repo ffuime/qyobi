@@ -8,19 +8,21 @@ struct KonoView: View {
     @State private var categoryEditor: KonoCategoryTarget?
     @State private var deletingCategory: KonoCategory?
     @State private var showFinished = false
+    @State private var showSearch = false
+    @State private var options = KonoFilterOptions()
 
     static let stripHeight: CGFloat = 48
 
     var body: some View {
-        // ナビゲーションバーは出さず（RootNavigator）、タブは画面の一番上から出す。
-        // リストはタブの後ろまでスクロールし、タブの背景（ぼかし＋白から透明へのグラデーション）に透ける。
+        // タブはナビゲーションバーのすぐ下。リストはタブとバーの後ろまでスクロールし、
+        // タブの背景（ぼかし＋白から透明へのグラデーション）に透ける。
         GeometryReader { geo in
             let top = geo.safeAreaInsets.top
             ZStack(alignment: .top) {
                 // 左右のスワイプでもタブが切り替わる（行の上のスワイプは削除・移動）
                 TabView(selection: $selection) {
                     ForEach(store.filters, id: \.self) { filter in
-                        KonoPage(filter: filter, finished: false, topInset: top + Self.stripHeight)
+                        KonoPage(filter: filter, finished: false, topInset: top + Self.stripHeight, options: options)
                             .tag(filter)
                     }
                 }
@@ -46,6 +48,15 @@ struct KonoView: View {
         .overlay(alignment: .bottomTrailing) { fab }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("検索", systemImage: "magnifyingglass") { showSearch = true }
+                filterMenu
+            }
+        }
+        .sheet(isPresented: $showSearch) {
+            KonoSearchSheet()
+        }
         .sheet(item: $categoryEditor) { target in
             KonoCategoryEditor(target: target)
         }
@@ -68,6 +79,64 @@ struct KonoView: View {
             Text("中のToDoはカテゴリなしになります。")
         }
         .sensoryFeedback(.selection, trigger: selection)
+    }
+
+    /// 絞り込み：タグ・優先順位・緊急・期限。いくつでも同時に選べる。
+    private var filterMenu: some View {
+        Menu {
+            let tags = store.allTags
+            if !tags.isEmpty {
+                Section("タグ") {
+                    ForEach(tags, id: \.self) { tag in
+                        Toggle("#" + tag, isOn: member(tag, \.tags))
+                    }
+                }
+            }
+            Section("優先順位") {
+                ForEach(KonoPriority.menuOrder.filter { $0 != .none }) { priority in
+                    Toggle("\(priority.label)  \(priority.marks)", isOn: member(priority, \.priorities))
+                }
+            }
+            Section {
+                Toggle(isOn: $options.urgentOnly) {
+                    Label("緊急のみ", systemImage: "exclamationmark.triangle.fill")
+                }
+            }
+            Section("期限") {
+                ForEach(KonoDueFilter.allCases) { due in
+                    Toggle(due.label, isOn: member(due, \.due))
+                }
+            }
+            if options.isActive {
+                Section {
+                    Button("絞り込みを解除", systemImage: "xmark.circle") {
+                        options = KonoFilterOptions()
+                    }
+                }
+            }
+        } label: {
+            Label(
+                "絞り込み",
+                systemImage: options.isActive
+                    ? "line.3.horizontal.decrease.circle.fill"
+                    : "line.3.horizontal.decrease.circle"
+            )
+        }
+        .menuActionDismissBehavior(.disabled)
+    }
+
+    /// 集合に入っているかどうかの切り替え
+    private func member<T: Hashable>(_ value: T, _ path: WritableKeyPath<KonoFilterOptions, Set<T>>) -> Binding<Bool> {
+        Binding(
+            get: { options[keyPath: path].contains(value) },
+            set: { on in
+                if on {
+                    options[keyPath: path].insert(value)
+                } else {
+                    options[keyPath: path].remove(value)
+                }
+            }
+        )
     }
 
     /// 実行済みを開くボタン
@@ -217,205 +286,6 @@ struct KonoStripBackground: View {
             )
         }
         .allowsHitTesting(false)
-    }
-}
-
-// MARK: - ToDoのリスト
-
-/// 1つのタブの中身。finished が true なら実行済みの一覧。
-struct KonoPage: View {
-    let filter: KonoFilter
-    let finished: Bool
-    /// 上のタブの後ろにくるぶんの余白
-    var topInset: CGFloat = 0
-    @ObservedObject private var store = KonoStore.shared
-    @FocusState private var focus: UUID?
-    @State private var moving: KonoTodo?
-
-    var body: some View {
-        let items = finished ? store.finished(in: filter) : store.open(in: filter)
-        GeometryReader { geo in
-            ScrollViewReader { proxy in
-                List {
-                    ForEach(items) { todo in
-                        KonoRow(todo: todo, finished: finished, focus: $focus)
-                            .id(todo.id)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button {
-                                    withAnimation { store.delete(todo.id) }
-                                } label: {
-                                    Label("削除", systemImage: "trash.fill")
-                                }
-                                .tint(.red)
-                            }
-                            .swipeActions(edge: .leading) {
-                                if !finished {
-                                    Button { moving = todo } label: {
-                                        Label("移動", systemImage: "folder")
-                                    }
-                                    .tint(.indigo)
-                                }
-                            }
-                            .contextMenu {
-                                if !finished {
-                                    moveMenu(todo)
-                                }
-                                Button(role: .destructive) {
-                                    withAnimation { store.delete(todo.id) }
-                                } label: {
-                                    KonoDeleteLabel()
-                                }
-                            }
-                    }
-                    if !finished {
-                        // 下の余白。スクロールしきっても画面の半分ほどが空く。タップで新しいToDo。
-                        Color.clear
-                            .frame(height: max(geo.size.height * 0.5, geo.size.height - topInset - CGFloat(items.count) * 40))
-                            .contentShape(Rectangle())
-                            .onTapGesture { addNew(proxy) }
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .accessibilityLabel("ToDoを追加")
-                            .accessibilityAddTraits(.isButton)
-                    }
-                }
-                .listStyle(.plain)
-                .environment(\.defaultMinListRowHeight, 0)
-                .contentMargins(.top, topInset, for: .scrollContent)
-                .scrollDismissesKeyboard(.interactively)
-                .overlay {
-                    if items.isEmpty {
-                        Group {
-                            if finished {
-                                ContentUnavailableView("実行済みはありません", systemImage: "checkmark.circle")
-                            } else {
-                                ContentUnavailableView(
-                                    "ToDoはありません",
-                                    systemImage: "checklist",
-                                    description: Text("画面をタップして追加できます。")
-                                )
-                            }
-                        }
-                        .padding(.top, topInset)
-                        // 下の余白のタップ（追加）をふさがない
-                        .allowsHitTesting(false)
-                    }
-                }
-            }
-        }
-        .onChange(of: focus) { old, _ in
-            // 空のまま編集を終えたToDoは消す
-            if let old { withAnimation { store.removeIfEmpty(old) } }
-        }
-        .sheet(item: $moving) { todo in
-            KonoMoveSheet(todo: todo)
-        }
-    }
-
-    @ViewBuilder
-    private func moveMenu(_ todo: KonoTodo) -> some View {
-        Menu("カテゴリを移動", systemImage: "folder") {
-            Button {
-                store.move(todo.id, to: nil)
-            } label: {
-                if todo.categoryID == nil {
-                    Label("カテゴリなし", systemImage: "checkmark")
-                } else {
-                    Text("カテゴリなし")
-                }
-            }
-            ForEach(store.categories) { category in
-                Button {
-                    store.move(todo.id, to: category.id)
-                } label: {
-                    if todo.categoryID == category.id {
-                        Label(category.name, systemImage: "checkmark")
-                    } else {
-                        Text(category.name)
-                    }
-                }
-            }
-        }
-    }
-
-    private func addNew(_ proxy: ScrollViewProxy) {
-        // 書きかけの空のToDoがあれば、それを使う
-        if let empty = store.open(in: filter).last(where: { $0.text.isEmpty && !$0.done }) {
-            focus = empty.id
-            return
-        }
-        let id = withAnimation(.snappy) { store.add(in: filter) }
-        DispatchQueue.main.async {
-            focus = id
-            withAnimation { proxy.scrollTo(id) }
-        }
-    }
-}
-
-/// ToDo 1行。左に○のチェック、右に文章（折り返して全部出す）。タップでその場で編集。
-struct KonoRow: View {
-    let todo: KonoTodo
-    let finished: Bool
-    var focus: FocusState<UUID?>.Binding
-    @ObservedObject private var store = KonoStore.shared
-    @State private var text = ""
-
-    private var checked: Bool { todo.done }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Button {
-                focus.wrappedValue = nil
-                withAnimation(.snappy) { store.toggle(todo.id) }
-            } label: {
-                Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22, weight: .regular))
-                    .foregroundStyle(checked ? Color.kono : Color.secondary)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 26, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(text.isEmpty && !checked)
-            .sensoryFeedback(.impact(weight: .light), trigger: checked)
-
-            TextField("ToDoを入力", text: $text, axis: .vertical)
-                .focused(focus, equals: todo.id)
-                // チェックしたもの（3秒間残っているあいだも）と実行済みの一覧では編集しない
-                .disabled(checked || finished)
-                .foregroundStyle(checked ? Color.secondary : Color.primary)
-                .overlay(alignment: .topLeading) {
-                    // 文章の真ん中に引く線。左から伸びる。
-                    Text(text)
-                        .foregroundStyle(.clear)
-                        .strikethrough(true, color: .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .mask(alignment: .leading) {
-                            Rectangle()
-                                .scaleEffect(x: checked ? 1 : 0, anchor: .leading)
-                        }
-                        .animation(.easeOut(duration: 0.35), value: checked)
-                        .allowsHitTesting(false)
-                }
-                .animation(.easeOut(duration: 0.35), value: checked)
-                .padding(.top, 1)
-        }
-        .padding(.vertical, 2)
-        .onAppear { text = todo.text }
-        .onChange(of: todo.text) { _, value in
-            if value != text { text = value }
-        }
-        .onChange(of: text) { _, value in
-            // 改行キーで編集を終える
-            if value.contains("\n") {
-                text = value.replacingOccurrences(of: "\n", with: "")
-                focus.wrappedValue = nil
-                return
-            }
-            store.setText(todo.id, value)
-        }
     }
 }
 
