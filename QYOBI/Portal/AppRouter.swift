@@ -16,7 +16,7 @@ final class AppRouter: ObservableObject {
     static let scheme = "qyobi"
 
     @Published var tab: RootTab = .apps
-    /// 開いているアプリ。タブの上に標準のpush遷移で重なる（どのタブから開いても同じ）。
+    /// 開いているアプリ。タブの上に標準のpush遷移で重なる（RootNavigator と同期）。
     @Published var path: [String] = []
     @Published var searchQuery = ""
 
