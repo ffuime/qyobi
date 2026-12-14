@@ -9,23 +9,39 @@ struct KonoView: View {
     @State private var deletingCategory: KonoCategory?
     @State private var showFinished = false
 
+    static let stripHeight: CGFloat = 48
+
     var body: some View {
-        VStack(spacing: 0) {
-            KonoTabStrip(
-                selection: $selection,
-                count: { store.openCount($0) },
-                onAdd: { categoryEditor = .new },
-                onEdit: { categoryEditor = .edit($0) },
-                onDelete: { deletingCategory = $0 }
-            )
-            // 左右のスワイプでもタブが切り替わる（行の上のスワイプは削除・移動）
-            TabView(selection: $selection) {
-                ForEach(store.filters, id: \.self) { filter in
-                    KonoPage(filter: filter, finished: false)
-                        .tag(filter)
+        // ナビゲーションバーは出さず（RootNavigator）、タブは画面の一番上から出す。
+        // リストはタブの後ろまでスクロールし、タブの背景（ぼかし＋白から透明へのグラデーション）に透ける。
+        GeometryReader { geo in
+            let top = geo.safeAreaInsets.top
+            ZStack(alignment: .top) {
+                // 左右のスワイプでもタブが切り替わる（行の上のスワイプは削除・移動）
+                TabView(selection: $selection) {
+                    ForEach(store.filters, id: \.self) { filter in
+                        KonoPage(filter: filter, finished: false, topInset: top + Self.stripHeight)
+                            .tag(filter)
+                    }
                 }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .ignoresSafeArea(.container, edges: .top)
+
+                KonoTabStrip(
+                    selection: $selection,
+                    count: { store.openCount($0) },
+                    onAdd: { categoryEditor = .new },
+                    onEdit: { categoryEditor = .edit($0) },
+                    onDelete: { deletingCategory = $0 }
+                )
+                .frame(height: Self.stripHeight)
+                .padding(.top, top)
+                .background {
+                    KonoStripBackground()
+                        .padding(.bottom, -28)
+                }
+                .ignoresSafeArea(.container, edges: .top)
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
         }
         .overlay(alignment: .bottomTrailing) { fab }
         .navigationTitle("")
@@ -98,7 +114,7 @@ struct KonoTabStrip: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: 24) {
+                HStack(spacing: 20) {
                     ForEach(store.filters, id: \.self) { filter in
                         tab(filter)
                             .id(filter)
@@ -106,7 +122,7 @@ struct KonoTabStrip: View {
                     if let onAdd {
                         Button(action: onAdd) {
                             Image(systemName: "plus")
-                                .font(.title3.weight(.semibold))
+                                .font(.headline)
                                 .foregroundStyle(Color.kono)
                                 .frame(width: 32, height: 32)
                                 .contentShape(Rectangle())
@@ -116,7 +132,7 @@ struct KonoTabStrip: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.vertical, 10)
+                .frame(maxHeight: .infinity)
             }
             .scrollIndicators(.hidden)
             .onChange(of: selection) { _, value in
@@ -133,14 +149,14 @@ struct KonoTabStrip: View {
         } label: {
             HStack(spacing: 6) {
                 Text(store.name(of: filter))
-                    .font(.title3.weight(.bold))
+                    .font(.headline)
                     .foregroundStyle(color)
                 Text("\(count(filter))")
-                    .font(.footnote.weight(.bold))
+                    .font(.caption.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 6)
-                    .frame(minWidth: 24, minHeight: 24)
+                    .padding(.horizontal, 5)
+                    .frame(minWidth: 20, minHeight: 20)
                     .background(Capsule().fill(color))
                     .contentTransition(.numericText())
             }
@@ -154,10 +170,53 @@ struct KonoTabStrip: View {
                     Button("編集", systemImage: "pencil") { onEdit(category) }
                 }
                 if let onDelete {
-                    Button("削除", systemImage: "trash.fill", role: .destructive) { onDelete(category) }
+                    Button(role: .destructive) { onDelete(category) } label: {
+                        KonoDeleteLabel()
+                    }
                 }
             }
         }
+    }
+}
+
+/// 長押しメニューの「削除」。アイコンまで赤。
+struct KonoDeleteLabel: View {
+    var body: some View {
+        Label {
+            Text("削除")
+        } icon: {
+            Image(systemName: "trash.fill")
+                .foregroundStyle(.red)
+        }
+        .foregroundStyle(.red)
+        .tint(.red)
+    }
+}
+
+/// タブの背景。上ほど白く、下へいくほど透明になり、後ろのリストはぼける。
+struct KonoStripBackground: View {
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.55),
+                            .init(color: .clear, location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+            LinearGradient(
+                colors: [Color(.systemBackground).opacity(0.9), Color(.systemBackground).opacity(0)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -167,6 +226,8 @@ struct KonoTabStrip: View {
 struct KonoPage: View {
     let filter: KonoFilter
     let finished: Bool
+    /// 上のタブの後ろにくるぶんの余白
+    var topInset: CGFloat = 0
     @ObservedObject private var store = KonoStore.shared
     @FocusState private var focus: UUID?
     @State private var moving: KonoTodo?
@@ -180,6 +241,7 @@ struct KonoPage: View {
                         KonoRow(todo: todo, finished: finished, focus: $focus)
                             .id(todo.id)
                             .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button {
                                     withAnimation { store.delete(todo.id) }
@@ -200,15 +262,17 @@ struct KonoPage: View {
                                 if !finished {
                                     moveMenu(todo)
                                 }
-                                Button("削除", systemImage: "trash.fill", role: .destructive) {
+                                Button(role: .destructive) {
                                     withAnimation { store.delete(todo.id) }
+                                } label: {
+                                    KonoDeleteLabel()
                                 }
                             }
                     }
                     if !finished {
                         // 下の余白。スクロールしきっても画面の半分ほどが空く。タップで新しいToDo。
                         Color.clear
-                            .frame(height: max(geo.size.height * 0.5, geo.size.height - CGFloat(items.count) * 52))
+                            .frame(height: max(geo.size.height * 0.5, geo.size.height - topInset - CGFloat(items.count) * 40))
                             .contentShape(Rectangle())
                             .onTapGesture { addNew(proxy) }
                             .listRowSeparator(.hidden)
@@ -218,10 +282,25 @@ struct KonoPage: View {
                     }
                 }
                 .listStyle(.plain)
+                .environment(\.defaultMinListRowHeight, 0)
+                .contentMargins(.top, topInset, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
                 .overlay {
-                    if finished && items.isEmpty {
-                        ContentUnavailableView("実行済みはありません", systemImage: "checkmark.circle")
+                    if items.isEmpty {
+                        Group {
+                            if finished {
+                                ContentUnavailableView("実行済みはありません", systemImage: "checkmark.circle")
+                            } else {
+                                ContentUnavailableView(
+                                    "ToDoはありません",
+                                    systemImage: "checklist",
+                                    description: Text("画面をタップして追加できます。")
+                                )
+                            }
+                        }
+                        .padding(.top, topInset)
+                        // 下の余白のタップ（追加）をふさがない
+                        .allowsHitTesting(false)
                     }
                 }
             }
@@ -323,7 +402,7 @@ struct KonoRow: View {
                 .animation(.easeOut(duration: 0.35), value: checked)
                 .padding(.top, 1)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 2)
         .onAppear { text = todo.text }
         .onChange(of: todo.text) { _, value in
             if value != text { text = value }
@@ -396,6 +475,7 @@ struct KonoFinishedSheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 KonoTabStrip(selection: $selection, count: { store.finishedCount($0) })
+                    .frame(height: KonoView.stripHeight)
                 TabView(selection: $selection) {
                     ForEach(store.filters, id: \.self) { filter in
                         KonoPage(filter: filter, finished: true)

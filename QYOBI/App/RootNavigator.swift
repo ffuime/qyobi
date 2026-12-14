@@ -48,9 +48,16 @@ struct RootNavigator: UIViewControllerRepresentable {
             ]
         }
 
-        /// 検索タブのトップでは、共通のバーを隠す（検索タブは自分のバーで検索欄を出す）
+        /// ナビゲーションバーを出さないアプリ（画面の一番上から自分の中身を出す）
+        private static let barlessApps: Set<String> = ["kono"]
+
+        /// 検索タブのトップでは、共通のバーを隠す（検索タブは自分のバーで検索欄を出す）。
+        /// バーを出さないアプリの最初の画面でも隠す。
         private func shouldHideBar(for controller: UIViewController?) -> Bool {
             guard let nav = navigator.nav, let controller else { return false }
+            if let app = controller as? MiniAppHostingController, Self.barlessApps.contains(app.appID) {
+                return true
+            }
             return controller === nav.viewControllers.first && router.tab == .search
         }
 
