@@ -85,10 +85,11 @@ struct MempListScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "メモを検索")
         .modifier(MempToolbar(showGroup: true, showSingle: selecting, group: toolbarGroup, single: doneButton))
-        .navigationDestination(item: $openNote) { id in
+        // メモとフォルダは、共通のナビゲーションに積む（バーはトップと共通）
+        .qyobiDestination(item: $openNote) { id in
             MempEditorView(noteID: id)
         }
-        .navigationDestination(item: $openFolder) { id in
+        .qyobiDestination(item: $openFolder) { id in
             MempListScreen(folderID: id)
         }
         .sheet(item: $folderEditor) { target in

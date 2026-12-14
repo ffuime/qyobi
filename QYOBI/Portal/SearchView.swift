@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// 検索タブ。検索欄とタイトルはトップの共通のバー（RootView）が出す。
 struct SearchView: View {
     @EnvironmentObject private var store: PortalStore
     @EnvironmentObject private var router: AppRouter
@@ -16,7 +17,6 @@ struct SearchView: View {
     }
 
     var body: some View {
-        NavigationStack {
             List(results) { app in
                 Button { router.open(app.id) } label: {
                     HStack(spacing: 12) {
@@ -41,8 +41,5 @@ struct SearchView: View {
                     ContentUnavailableView.search(text: query)
                 }
             }
-            .navigationTitle("検索")
-            .searchable(text: $router.searchQuery, prompt: "アプリを検索")
-        }
     }
 }

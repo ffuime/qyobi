@@ -11,6 +11,7 @@ struct MempEditorView: View {
     @ObservedObject private var store = MempStore.shared
     @StateObject private var controller: MempEditorController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.qyobiNavigator) private var navigator
     @Environment(\.colorScheme) private var appScheme
     @State private var moveRequest: MempMoveRequest?
     @State private var confirmDelete = false
@@ -84,7 +85,7 @@ struct MempEditorView: View {
                 Button("削除", role: .destructive) {
                     controller.markDeleted()
                     store.delete([noteID])
-                    dismiss()
+                    if let navigator { navigator.pop() } else { dismiss() }
                 }
             }
             .onDisappear { controller.finish() }

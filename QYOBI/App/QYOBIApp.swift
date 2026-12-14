@@ -21,23 +21,62 @@ struct QYOBIApp: App {
     }
 }
 
-/// トップ（タブとタブバー）。アプリはこの上に重なる。
-/// 各タブは自分のNavigationStackでタイトル・ツールバー・検索を出す。タブバーは隠さない。
+/// トップ（タブとタブバー）。アプリはこの上に重なる。タブバーは隠さない。
+/// タイトル・ツールバー・検索は、共通のナビゲーションバー（RootNavigator）にタブに合わせて出す。
 struct RootView: View {
+    @EnvironmentObject private var store: PortalStore
     @EnvironmentObject private var router: AppRouter
+    @StateObject private var apps = PortalSelection()
+    @StateObject private var widgets = PortalSelection()
+    @State private var showSettings = false
+
+    private var current: PortalSelection {
+        router.tab == .widgets ? widgets : apps
+    }
+
+    private var title: String {
+        switch router.tab {
+        case .apps: return ""
+        case .widgets: return "ウィジェット"
+        case .search: return "検索"
+        }
+    }
 
     var body: some View {
         TabView(selection: $router.tab) {
             Tab("アプリ", systemImage: "circle.grid.cross.fill", value: RootTab.apps) {
-                HomeView()
+                HomeView(state: apps)
             }
             Tab("ウィジェット", systemImage: "square.text.square.fill", value: RootTab.widgets) {
-                WidgetsView()
+                WidgetsView(state: widgets)
             }
             Tab("検索", systemImage: "magnifyingglass", value: RootTab.search, role: .search) {
                 SearchView()
             }
         }
-        .tint(.primary)
+        .searchable(text: $router.searchQuery, prompt: "アプリを検索")
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(PortalToolbar(
+            state: current,
+            visible: router.tab != .search,
+            onFavorite: applyFavorite,
+            onSettings: { showSettings = true }
+        ))
+        .sheet(isPresented: $showSettings) {
+            PortalSettingsView()
+        }
+        .onChange(of: router.tab) {
+            apps.mode = .normal
+            widgets.mode = .normal
+        }
+    }
+
+    private func applyFavorite(_ isOn: Bool) {
+        let state = current
+        withAnimation(.snappy) {
+            store.setFavorite(state.selection, isOn: isOn)
+            state.mode = .normal
+        }
     }
 }

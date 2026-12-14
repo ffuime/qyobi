@@ -6,18 +6,18 @@ enum HomeMode {
     case select
 }
 
+/// アプリタブ。ツールバー（並び替え・選択・設定）はトップの共通のバーに出す（`PortalToolbar`）。
 struct HomeView: View {
     @EnvironmentObject private var store: PortalStore
     @EnvironmentObject private var router: AppRouter
-    @State private var mode: HomeMode = .normal
-    @State private var selection: Set<String> = []
+    @ObservedObject var state: PortalSelection
     @State private var dragging: DragToken?
-    @State private var showSettings = false
+
+    private var mode: HomeMode { state.mode }
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 4)
 
     var body: some View {
-        NavigationStack {
             // グリッドをListの行に入れると長押しで行ごと持ち上がるため、
             // 全体はScrollViewにして、お気に入りだけ高さ固定のListを埋め込む。
             ScrollView {
@@ -44,23 +44,11 @@ struct HomeView: View {
                 .padding(.vertical, 8)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationBarTitleDisplayMode(.inline)
-            .modifier(HomeToolbar(
-                mode: $mode,
-                hasSelection: !selection.isEmpty,
-                onFavorite: applyFavorite,
-                onSettings: { showSettings = true }
-            ))
-            .sheet(isPresented: $showSettings) {
-                PortalSettingsView()
-            }
-            .onChange(of: mode) {
-                selection = []
+            .onChange(of: state.mode) {
                 dragging = nil
             }
-            .sensoryFeedback(.selection, trigger: selection)
+            .sensoryFeedback(.selection, trigger: state.selection)
             .sensoryFeedback(.success, trigger: store.favorites.count)
-        }
     }
 
     // MARK: - お気に入り（ネイティブのリスト並び替え）
@@ -159,7 +147,7 @@ struct HomeView: View {
     // MARK: - 共通部品
 
     private func selectionMark(_ id: String) -> some View {
-        let isOn = selection.contains(id)
+        let isOn = state.selection.contains(id)
         return Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
             .font(.system(size: 22))
             .foregroundStyle(isOn ? Color.primary : Color.secondary)
@@ -183,81 +171,9 @@ struct HomeView: View {
         case .normal:
             router.open(id)
         case .select:
-            if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
+            state.toggle(id)
         case .reorder:
             break
         }
-    }
-
-    private func applyFavorite(_ isOn: Bool) {
-        withAnimation(.snappy) {
-            store.setFavorite(selection, isOn: isOn)
-            mode = .normal
-        }
-    }
-}
-
-// MARK: - ツールバー
-
-/// 右上の「並び替え／★」「選択」「設定」をまとめたツールバーのグループ。
-private struct HomeToolbar: ViewModifier {
-    @Binding var mode: HomeMode
-    let hasSelection: Bool
-    let onFavorite: (Bool) -> Void
-    let onSettings: () -> Void
-
-    func body(content: Content) -> some View {
-        content.toolbar {
-            // iOS 26では1つのグループが1つのガラスにまとまる
-            ToolbarItemGroup(placement: .topBarTrailing) { buttons }
-        }
-    }
-
-    /// 通常: 並び替え・選択・設定 / 並び替え中: 黒背景のチェックのみ / 選択中: ★・選択・★斜線
-    /// モードが変わるたびにボタンを作り直し、グループ内のアイコンが消える不具合を避ける。
-    @ViewBuilder
-    private var buttons: some View {
-        switch mode {
-        case .select:
-            Button("お気に入りに追加", systemImage: "star.fill") { onFavorite(true) }
-                .disabled(!hasSelection)
-                .id("favorite-on")
-            Button("選択を終了", systemImage: "checkmark.app.fill") { setMode(.normal) }
-                .id("select-on")
-            Button("お気に入りから外す", systemImage: "star.slash.fill") { onFavorite(false) }
-                .disabled(!hasSelection)
-                .id("favorite-off")
-        case .reorder:
-            doneButton
-                .id("reorder-done")
-        case .normal:
-            Button("並び替え", systemImage: "line.3.horizontal.decrease") { setMode(.reorder) }
-                .id("reorder")
-            Button("選択", systemImage: "checkmark.app") { setMode(.select) }
-                .id("select-off")
-            Button("設定", systemImage: "gearshape", action: onSettings)
-                .id("settings")
-        }
-    }
-
-    /// 並び替えを終える黒背景のボタン。
-    @ViewBuilder
-    private var doneButton: some View {
-        let button = Button("並び替えを終了", systemImage: "checkmark") { setMode(.normal) }
-            // ライトは黒、ダークは白の背景
-            .tint(.primary)
-            .foregroundStyle(Color(.systemBackground))
-        if #available(iOS 26, *) {
-            button.buttonStyle(.glassProminent)
-        } else {
-            button
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.circle)
-        }
-    }
-
-    private func setMode(_ newMode: HomeMode) {
-        withAnimation(.snappy) { mode = newMode }
     }
 }

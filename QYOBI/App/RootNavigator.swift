@@ -3,94 +3,159 @@ import UIKit
 import Combine
 
 /// 画面のいちばん外側のナビゲーション（UIKit標準の UINavigationController）。
-/// 重なり順は下から「トップ（タブとタブバー）→ アプリ」。
-/// アプリは標準のpush遷移でタブバーごと覆うように重なり、タブバーはトップと一緒にスライドする。
-/// タブバーを隠す処理はしない。外側のナビゲーションバーは常に隠し、アプリは自分のNavigationStackでツールバーを出す。
+/// 重なり順は下から「トップ（タブとタブバー）→ アプリ」。アプリは標準のpush遷移でタブバーごと覆う。
+/// ナビゲーションバーは1本だけで、トップもアプリもここにタイトルとツールバーを出す（遷移ではボタンだけが入れ替わる）。
+/// アプリの中で画面を進めるときも、このナビゲーションに積む（`qyobiDestination`）。
 struct RootNavigator: UIViewControllerRepresentable {
     @EnvironmentObject private var store: PortalStore
     @EnvironmentObject private var router: AppRouter
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(store: store, router: router)
+        Coordinator(navigator: QYOBINavigator(store: store, router: router), router: router)
     }
 
     func makeUIViewController(context: Context) -> UINavigationController {
-        let root = UIHostingController(rootView: AnyView(
-            RootView()
-                .environmentObject(store)
-                .environmentObject(router)
-        ))
+        let navigator = context.coordinator.navigator
+        let root = ScreenHostingController(rootView: navigator.wrap(RootView()))
         let nav = UINavigationController(rootViewController: root)
-        nav.setNavigationBarHidden(true, animated: false)
         nav.delegate = context.coordinator
-        context.coordinator.attach(nav)
+        navigator.nav = nav
+        context.coordinator.attach()
         return nav
     }
 
     func updateUIViewController(_ nav: UINavigationController, context: Context) {}
 
-    /// `AppRouter.path` とナビゲーションの中身をそろえる。
+    /// `AppRouter.path`（開いているアプリ）とナビゲーションの中身をそろえる。
     final class Coordinator: NSObject, UINavigationControllerDelegate {
-        private let store: PortalStore
+        let navigator: QYOBINavigator
         private let router: AppRouter
-        private weak var nav: UINavigationController?
         private var cancellable: AnyCancellable?
 
-        init(store: PortalStore, router: AppRouter) {
-            self.store = store
+        init(navigator: QYOBINavigator, router: AppRouter) {
+            self.navigator = navigator
             self.router = router
         }
 
-        func attach(_ nav: UINavigationController) {
-            self.nav = nav
+        func attach() {
             cancellable = router.$path
                 .receive(on: RunLoop.main)
                 .sink { [weak self] ids in self?.apply(ids) }
         }
 
-        /// 開いているアプリの並び
-        private func currentIDs() -> [String] {
-            (nav?.viewControllers ?? []).compactMap { ($0 as? MiniAppHostingController)?.appID }
+        private func miniApps(_ nav: UINavigationController) -> [MiniAppHostingController] {
+            nav.viewControllers.compactMap { $0 as? MiniAppHostingController }
         }
 
-        /// router.path が変わったら（アプリを開く・リンクから開く・トップに戻る）、ナビゲーションに反映する
+        /// アプリを開く・リンクから開く・トップに戻る
         private func apply(_ ids: [String]) {
-            guard let nav, let root = nav.viewControllers.first else { return }
-            let current = nav.viewControllers.dropFirst().compactMap { $0 as? MiniAppHostingController }
-            guard current.map(\.appID) != ids else { return }
-            var controllers: [UIViewController] = [root]
-            for (index, id) in ids.enumerated() {
-                if index < current.count, current[index].appID == id {
-                    controllers.append(current[index])
+            guard let nav = navigator.nav, let root = nav.viewControllers.first else { return }
+            let current = miniApps(nav)
+            let currentIDs = current.map(\.appID)
+            guard currentIDs != ids else { return }
+            let animated = nav.view.window != nil
+
+            if ids.count == currentIDs.count + 1, ids.starts(with: currentIDs) {
+                // 1つ開く（いつものpush）
+                nav.pushViewController(navigator.miniApp(ids[ids.count - 1]), animated: animated)
+            } else if ids.count < currentIDs.count, currentIDs.starts(with: ids) {
+                // 戻る
+                if let last = ids.indices.last {
+                    nav.popToViewController(current[last], animated: animated)
                 } else {
-                    controllers.append(MiniAppHostingController(appID: id, store: store, router: router))
+                    nav.popToRootViewController(animated: animated)
                 }
+            } else {
+                var controllers: [UIViewController] = [root]
+                for (index, id) in ids.enumerated() {
+                    if index < current.count, current[index].appID == id {
+                        controllers.append(current[index])
+                    } else {
+                        controllers.append(navigator.miniApp(id))
+                    }
+                }
+                nav.setViewControllers(controllers, animated: animated)
             }
-            nav.setViewControllers(controllers, animated: nav.view.window != nil)
         }
 
         /// 戻るスワイプなどでナビゲーションが変わったら、router.path を合わせる
         func navigationController(_ nav: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
-            let ids = currentIDs()
+            let ids = miniApps(nav).map(\.appID)
             if router.path != ids { router.path = ids }
         }
     }
 }
 
-/// 開いたアプリの画面。アプリごとに自分のNavigationStackを持ち、ツールバーやアプリ内の遷移はその中で行う。
-final class MiniAppHostingController: UIHostingController<AnyView> {
+/// 画面を積む係。SwiftUIの画面に環境（ストア・ルーター・色）をそろえて渡す。
+final class QYOBINavigator {
+    weak var nav: UINavigationController?
+    let store: PortalStore
+    let router: AppRouter
+
+    init(store: PortalStore, router: AppRouter) {
+        self.store = store
+        self.router = router
+    }
+
+    func wrap<V: View>(_ view: V) -> AnyView {
+        AnyView(
+            view
+                .tint(.primary)
+                .environmentObject(store)
+                .environmentObject(router)
+                .environment(\.qyobiNavigator, self)
+        )
+    }
+
+    func miniApp(_ id: String) -> MiniAppHostingController {
+        MiniAppHostingController(appID: id, rootView: wrap(MiniAppRegistry.destination(for: id)))
+    }
+
+    /// いちばん上の画面を閉じる（1つ戻る）
+    func pop() {
+        nav?.popViewController(animated: true)
+    }
+
+    /// アプリの中の画面を積む。戻ったら onPop を呼ぶ。
+    func push<V: View>(_ view: V, onPop: @escaping () -> Void) {
+        let controller = ScreenHostingController(rootView: wrap(view))
+        controller.onPop = onPop
+        nav?.pushViewController(controller, animated: true)
+    }
+}
+
+private struct QYOBINavigatorKey: EnvironmentKey {
+    static let defaultValue: QYOBINavigator? = nil
+}
+
+extension EnvironmentValues {
+    var qyobiNavigator: QYOBINavigator? {
+        get { self[QYOBINavigatorKey.self] }
+        set { self[QYOBINavigatorKey.self] = newValue }
+    }
+}
+
+/// SwiftUIの画面を載せる入れ物。ナビゲーションから外れたら onPop を呼ぶ。
+class ScreenHostingController: UIHostingController<AnyView> {
+    var onPop: (() -> Void)?
+
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        if parent == nil {
+            onPop?()
+            onPop = nil
+        }
+    }
+}
+
+/// 開いたアプリの最初の画面。戻るボタンは出さない（左端スワイプで戻る）。
+final class MiniAppHostingController: ScreenHostingController {
     let appID: String
 
-    init(appID: String, store: PortalStore, router: AppRouter) {
+    init(appID: String, rootView: AnyView) {
         self.appID = appID
-        super.init(rootView: AnyView(
-            NavigationStack {
-                MiniAppRegistry.destination(for: appID)
-            }
-            .tint(.primary)
-            .environmentObject(store)
-            .environmentObject(router)
-        ))
+        super.init(rootView: rootView)
+        navigationItem.hidesBackButton = true
     }
 
     @available(*, unavailable)
@@ -99,8 +164,33 @@ final class MiniAppHostingController: UIHostingController<AnyView> {
     }
 }
 
+extension View {
+    /// `navigationDestination(item:)` の代わり。値が入ったら共通のナビゲーションに画面を積み、戻ったら nil に戻す。
+    func qyobiDestination<Item: Hashable, Destination: View>(
+        item: Binding<Item?>,
+        @ViewBuilder destination: @escaping (Item) -> Destination
+    ) -> some View {
+        modifier(QYOBIDestination(item: item, destination: destination))
+    }
+}
+
+private struct QYOBIDestination<Item: Hashable, Destination: View>: ViewModifier {
+    @Binding var item: Item?
+    let destination: (Item) -> Destination
+    @Environment(\.qyobiNavigator) private var navigator
+
+    func body(content: Content) -> some View {
+        content.onChange(of: item) { _, value in
+            guard let value, let navigator else { return }
+            let binding = $item
+            navigator.push(destination(value)) {
+                if binding.wrappedValue == value { binding.wrappedValue = nil }
+            }
+        }
+    }
+}
+
 /// 戻るボタンを隠すと左端スワイプの「戻る」も止まるので、前の画面があるときは効くようにする。
-/// アプリの中で画面を進めているとき（Mempのメモなど）は、外側ではなくアプリの中で1つ戻る。
 extension UINavigationController: UIGestureRecognizerDelegate {
     override open func viewDidLoad() {
         super.viewDidLoad()
@@ -109,16 +199,6 @@ extension UINavigationController: UIGestureRecognizerDelegate {
 
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === interactivePopGestureRecognizer else { return true }
-        guard viewControllers.count > 1 else { return false }
-        return !Self.hasDeeperStack(in: topViewController, excluding: self)
-    }
-
-    /// 中に、画面を進めているナビゲーションがあるか
-    private static func hasDeeperStack(in controller: UIViewController?, excluding outer: UINavigationController) -> Bool {
-        guard let controller else { return false }
-        if let nav = controller as? UINavigationController, nav !== outer, nav.viewControllers.count > 1 {
-            return true
-        }
-        return controller.children.contains { hasDeeperStack(in: $0, excluding: outer) }
+        return viewControllers.count > 1
     }
 }
