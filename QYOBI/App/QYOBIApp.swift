@@ -7,6 +7,11 @@ struct QYOBIApp: App {
     @StateObject private var router = AppRouter()
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
 
+    init() {
+        // タブバーの、選んでいないタブは灰色
+        UITabBar.appearance().unselectedItemTintColor = .systemGray
+    }
+
     var body: some Scene {
         WindowGroup {
             // いちばん外側はUIKitのナビゲーション。アプリはタブバーごと覆うように開く（RootNavigator.swift）

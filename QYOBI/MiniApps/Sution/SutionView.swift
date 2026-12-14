@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Sution：シンプルなサブスク管理。タブは「リスト」「更新日」。
-/// 左上は月ごとの支払いの記録（App Storeの購入履歴のような画面）、右下の赤いボタンで追加。
+/// 右上は月ごとの支払いの記録（App Storeの購入履歴のような画面）、右下の赤いボタンで追加。
 struct SutionView: View {
     @ObservedObject private var store = SutionStore.shared
     @State private var tab = SutionTab.list
@@ -24,13 +24,9 @@ struct SutionView: View {
         // 選んでいるタブの色
         .tint(.sutionRed)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { showHistory = true } label: {
-                    Image(systemName: "backward.fill")
-                        .foregroundStyle(.white)
-                }
-                .tint(.white)
-                .accessibilityLabel("記録")
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("記録", systemImage: "backward.fill") { showHistory = true }
+                    .tint(.primary)
             }
         }
         .sheet(item: $editing) { target in
@@ -132,11 +128,11 @@ struct SutionListTab: View {
                 .contentMargins(.bottom, 100, for: .scrollContent)
             }
         }
-        .confirmationDialog(
+        .alert(
             "「\(pendingDelete?.name ?? "")」を削除しますか？",
-            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
         ) {
+            Button("キャンセル", role: .cancel) { pendingDelete = nil }
             Button("削除", role: .destructive) {
                 if let sub = pendingDelete { store.delete(sub.id) }
                 pendingDelete = nil
@@ -277,23 +273,28 @@ struct SutionCalendarTab: View {
     var body: some View {
         let shown = month(page)
         let payments = store.payments(inMonthOf: shown)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header(shown)
-                weekdayRow
-                // 左右スワイプで月が1つずつピタッと切り替わる
-                TabView(selection: $page) {
-                    ForEach(pages, id: \.self) { offset in
-                        SutionMonthGrid(month: self.month(offset))
-                            .tag(offset)
-                    }
+        // カレンダーは動かさず、下のリストだけスクロールする
+        VStack(alignment: .leading, spacing: 0) {
+            header(shown)
+            weekdayRow
+            // 左右スワイプで月が1つずつピタッと切り替わる
+            TabView(selection: $page) {
+                ForEach(pages, id: \.self) { offset in
+                    SutionMonthGrid(month: self.month(offset))
+                        .tag(offset)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .frame(height: SutionMonthGrid.height)
-                list(payments)
-                    .padding(.top, 24)
             }
-            .padding(.bottom, 100)
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: SutionMonthGrid.height)
+            // カレンダーとリストの境目の帯
+            Rectangle()
+                .fill(Color.sutionRed.opacity(0.1))
+                .frame(height: 10)
+            ScrollView {
+                list(payments)
+                    .padding(.top, 16)
+                    .padding(.bottom, 100)
+            }
         }
         .sensoryFeedback(.selection, trigger: page)
     }
@@ -377,7 +378,7 @@ struct SutionMonthGrid: View {
     let month: Date
     @ObservedObject private var store = SutionStore.shared
 
-    static let rowHeight: CGFloat = 54
+    static let rowHeight: CGFloat = 50
     static let height = rowHeight * 6
 
     /// 6週間ぶんの日付
@@ -396,7 +397,7 @@ struct SutionMonthGrid: View {
         }
         VStack(spacing: 0) {
             ForEach(0..<6, id: \.self) { week in
-                HStack(spacing: 6) {
+                HStack(alignment: .top, spacing: 6) {
                     ForEach(0..<7, id: \.self) { i in
                         let day = all[week * 7 + i]
                         dayCell(day, column: i, payments: byDay[cal.startOfDay(for: day)] ?? [])
@@ -427,10 +428,11 @@ struct SutionMonthGrid: View {
                     SutionIconView(icon: payment.subscription.icon, name: payment.subscription.name, size: 20)
                 }
             }
-            .frame(maxWidth: .infinity)
+            // アイコンがない日も同じ高さにして、日付の位置をそろえる
+            .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22)
             .opacity(inMonth ? 1 : 0.4)
         }
-        .frame(maxWidth: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
 
