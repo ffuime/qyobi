@@ -248,4 +248,13 @@ extension UINavigationController: UIGestureRecognizerDelegate {
         guard gestureRecognizer === interactivePopGestureRecognizer else { return true }
         return viewControllers.count > 1
     }
+
+    /// 左端からのスワイプを何より先に見る：ほかのジェスチャー（横スクロール、リストのスワイプなど）は、
+    /// 左端スワイプが成り立たなかったときだけ動く。左端以外から始めた指では、左端スワイプはすぐ失敗する。
+    public func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer === interactivePopGestureRecognizer && viewControllers.count > 1
+    }
 }
