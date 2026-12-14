@@ -68,11 +68,11 @@ extension View {
         }
     }
 
-    /// 並び替えモード中に小刻みに揺らす。
+    /// 並び替えモード中に小刻みに揺らす。angle は揺れの角度（大きいカードは小さめに）。
     @ViewBuilder
-    func jiggle(_ active: Bool) -> some View {
+    func jiggle(_ active: Bool, angle: Double = 2) -> some View {
         if active {
-            self.phaseAnimator([-2.0, 2.0]) { content, angle in
+            self.phaseAnimator([-angle, angle]) { content, angle in
                 content.rotationEffect(.degrees(angle))
             } animation: { _ in
                 .easeInOut(duration: 0.12)

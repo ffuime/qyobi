@@ -22,7 +22,8 @@ struct WidgetsView: View {
                             }
                     }
                     .buttonStyle(.plain)
-                    .jiggle(state.mode == .reorder)
+                    // 横に長いカードは少しの角度でも大きく動くので、控えめに揺らす
+                    .jiggle(state.mode == .reorder, angle: 0.4)
                     .reorderable(state.mode == .reorder, section: .grid, id: app.id,
                                  items: $store.order, dragging: $dragging)
                 }

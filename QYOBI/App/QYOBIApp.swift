@@ -22,7 +22,8 @@ struct QYOBIApp: App {
 }
 
 /// トップ（タブとタブバー）。アプリはこの上に重なる。タブバーは隠さない。
-/// タイトル・ツールバー・検索は、共通のナビゲーションバー（RootNavigator）にタブに合わせて出す。
+/// タイトル・ツールバーは、共通のナビゲーションバー（RootNavigator）にタブに合わせて出す。
+/// 検索タブだけは自分のNavigationStackで検索欄を出し、そのあいだ共通のバーは隠す。
 struct RootView: View {
     @EnvironmentObject private var store: PortalStore
     @EnvironmentObject private var router: AppRouter
@@ -38,7 +39,7 @@ struct RootView: View {
         switch router.tab {
         case .apps: return ""
         case .widgets: return "ウィジェット"
-        case .search: return "検索"
+        case .search: return ""
         }
     }
 
@@ -54,7 +55,6 @@ struct RootView: View {
                 SearchView()
             }
         }
-        .searchable(text: $router.searchQuery, prompt: "アプリを検索")
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .modifier(PortalToolbar(

@@ -30,7 +30,7 @@ struct RootNavigator: UIViewControllerRepresentable {
     final class Coordinator: NSObject, UINavigationControllerDelegate {
         let navigator: QYOBINavigator
         private let router: AppRouter
-        private var cancellable: AnyCancellable?
+        private var cancellables: [AnyCancellable] = []
 
         init(navigator: QYOBINavigator, router: AppRouter) {
             self.navigator = navigator
@@ -38,9 +38,35 @@ struct RootNavigator: UIViewControllerRepresentable {
         }
 
         func attach() {
-            cancellable = router.$path
-                .receive(on: RunLoop.main)
-                .sink { [weak self] ids in self?.apply(ids) }
+            cancellables = [
+                router.$path
+                    .receive(on: RunLoop.main)
+                    .sink { [weak self] ids in self?.apply(ids) },
+                router.$tab
+                    .receive(on: RunLoop.main)
+                    .sink { [weak self] _ in self?.updateBar(animated: false) },
+            ]
+        }
+
+        /// 検索タブのトップでは、共通のバーを隠す（検索タブは自分のバーで検索欄を出す）
+        private func shouldHideBar(for controller: UIViewController?) -> Bool {
+            guard let nav = navigator.nav, let controller else { return false }
+            return controller === nav.viewControllers.first && router.tab == .search
+        }
+
+        private func updateBar(animated: Bool) {
+            guard let nav = navigator.nav else { return }
+            let hide = shouldHideBar(for: nav.topViewController)
+            if nav.isNavigationBarHidden != hide {
+                nav.setNavigationBarHidden(hide, animated: animated)
+            }
+        }
+
+        func navigationController(_ nav: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
+            let hide = shouldHideBar(for: viewController)
+            if nav.isNavigationBarHidden != hide {
+                nav.setNavigationBarHidden(hide, animated: animated)
+            }
         }
 
         private func miniApps(_ nav: UINavigationController) -> [MiniAppHostingController] {
