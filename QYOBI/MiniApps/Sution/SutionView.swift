@@ -288,7 +288,7 @@ struct SutionCalendarTab: View {
             .frame(height: SutionMonthGrid.height)
             // カレンダーとリストの境目の帯
             Rectangle()
-                .fill(Color.sutionRed.opacity(0.1))
+                .fill(Color(.systemGray5))
                 .frame(height: 10)
             ScrollView {
                 list(payments)

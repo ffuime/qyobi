@@ -9,7 +9,18 @@ struct QYOBIApp: App {
 
     init() {
         // タブバーの、選んでいないタブは灰色
+        // （iOS 26は unselectedItemTintColor を見ないので、アピアランスの「選んでいない」色でも指定する）
         UITabBar.appearance().unselectedItemTintColor = .systemGray
+        let item = UITabBarItemAppearance()
+        item.normal.iconColor = .systemGray
+        item.normal.titleTextAttributes = [.foregroundColor: UIColor.systemGray]
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        appearance.stackedLayoutAppearance = item
+        appearance.inlineLayoutAppearance = item
+        appearance.compactInlineLayoutAppearance = item
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
 
     var body: some Scene {
