@@ -6,7 +6,7 @@ PCがなくても（claude.ai/code のクラウドセッションなどから）
 
 - 返事も質問も日本語で。不明な点や相談はどんどん訊く
 - 変更したら `main` にコミットしてpushしてよい（pushまでが依頼に含まれていることが多い）
-- pushすると GitHub Actions（`.github/workflows/build.yml`、`macos-26`）がビルドし、リリース `build-N` に `QYOBI.ipa` を付ける。SideStoreは `releases/latest/download/QYOBI.ipa` から入れる
+- pushすると GitHub Actions（`.github/workflows/build.yml`、`macos-15`、Xcode 26）がビルドし、リリース `build-N` に `QYOBI.ipa` を付ける。SideStoreは `releases/latest/download/QYOBI.ipa` から入れる
 - ローカルではビルドできない（Windows／クラウド）。コンパイルの確認はActionsの結果で行う。pushしたらビルドが成功したか確かめて伝える
   - `curl -s https://api.github.com/repos/ffuime/qyobi/actions/runs?per_page=1`
 - 実機での確認はユーザーがする。確かめてほしい点を具体的に伝える

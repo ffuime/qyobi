@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    # macos-26 は台数が少なく待たされやすいので macos-15（Xcode 26 が入っているもの）を使う
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -20,6 +21,9 @@ jobs:
           echo "Using $XCODE"
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
+          # iOS 26 SDK（Liquid Glass）が要る
+          MAJOR=$(xcodebuild -version | head -1 | sed -E 's/Xcode ([0-9]+).*/\1/')
+          if [ "$MAJOR" -lt 26 ]; then echo "::error::Xcode 26 以上が必要です（$MAJOR）"; ls -d /Applications/Xcode_*.app; exit 1; fi
 
       - name: Generate Xcode project
         run: |
