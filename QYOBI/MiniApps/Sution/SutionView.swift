@@ -157,17 +157,23 @@ struct SutionListTab: View {
                 .monospacedDigit()
                 .opacity(0.9)
         }
-        .foregroundStyle(.white)
+        // 薄い赤の背景に赤い文字（上のツールバーの黒いアイコンも見やすいように）
+        .foregroundStyle(Color.sutionRed)
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
         .padding(.bottom, 26)
         .background {
             UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36, style: .continuous)
-                .fill(LinearGradient(
-                    colors: [Color(red: 1.0, green: 0.42, blue: 0.42), Color(red: 0.86, green: 0.13, blue: 0.2)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
+                .fill(Color(.systemBackground))
+                .overlay {
+                    UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: [Color.sutionRed.opacity(0.08), Color.sutionRed.opacity(0.2)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ))
+                }
+                .shadow(color: Color.sutionRed.opacity(0.28), radius: 18, y: 8)
                 .ignoresSafeArea(edges: .top)
         }
     }

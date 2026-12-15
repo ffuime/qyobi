@@ -22,7 +22,8 @@ struct KonoView: View {
                 // 左右のスワイプでもタブが切り替わる（行の上のスワイプは削除・移動）
                 TabView(selection: $selection) {
                     ForEach(store.filters, id: \.self) { filter in
-                        KonoPage(filter: filter, finished: false, topInset: top + Self.stripHeight, options: options)
+                        // 一覧にはバーのぶんの余白がもともと入るので、足すのはタブの高さだけ
+                        KonoPage(filter: filter, finished: false, topInset: Self.stripHeight, options: options)
                             .tag(filter)
                     }
                 }

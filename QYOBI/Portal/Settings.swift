@@ -203,9 +203,14 @@ private struct PortalLinksView: View {
                 if let icon {
                     MiniAppIcon(app: icon, size: 32)
                 } else {
-                    Image(systemName: "house.fill")
+                    // ホームはQYOBIのアプリアイコン
+                    let shape = RoundedRectangle(cornerRadius: 32 * 0.27, style: .continuous)
+                    Image("QYOBIIcon")
+                        .resizable()
+                        .scaledToFill()
                         .frame(width: 32, height: 32)
-                        .foregroundStyle(.secondary)
+                        .clipShape(shape)
+                        .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -237,7 +242,7 @@ private struct PortalAboutView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("アプリ", value: "QYOBI（今日日）")
+                LabeledContent("アプリ", value: "QYOBI")
                 LabeledContent("バージョン", value: version)
             }
             Section {

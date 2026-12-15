@@ -46,7 +46,7 @@ struct HomeView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $router.searchQuery, prompt: "アプリを検索")
+        .searchable(text: $router.searchQuery, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "アプリを検索")
         .modifier(PortalToolbar(
             state: state,
             onFavorite: applyFavorite,
