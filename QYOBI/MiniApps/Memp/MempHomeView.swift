@@ -56,7 +56,7 @@ struct MempListScreen: View {
                 gridContent(sections, folders: folders)
             }
         }
-        // 画面はバーの下まで広がっている（ScreenHostingController）。スクロールの中身は
+        // スクロールの中身は
         // 最初は検索欄の下から始まり、スクロールするとバーやホームバーの後ろに透けて見える。
         // 中身が空でも画面いっぱいに広げる
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -87,11 +87,11 @@ struct MempListScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "メモを検索")
         .modifier(MempToolbar(showGroup: true, showSingle: selecting, group: toolbarGroup, single: doneButton))
-        // メモとフォルダは、共通のナビゲーションに積む（バーはトップと共通）
-        .qyobiDestination(item: $openNote) { id in
+        // メモとフォルダは、標準のpush遷移で積む
+        .navigationDestination(item: $openNote) { id in
             MempEditorView(noteID: id)
         }
-        .qyobiDestination(item: $openFolder) { id in
+        .navigationDestination(item: $openFolder) { id in
             MempListScreen(folderID: id)
         }
         .sheet(item: $folderEditor) { target in
@@ -111,7 +111,7 @@ struct MempListScreen: View {
         .onChange(of: selecting) {
             if !selecting { selection = [] }
         }
-        .sensoryFeedback(.selection, trigger: selection)
+        .qyobiHaptic(.selection, trigger: selection)
     }
 
     // MARK: - リスト表示
@@ -424,11 +424,11 @@ struct MempFAB: View {
             .modifier(MempFABBackground())
             .contentShape(Circle())
             .onTapGesture {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                Haptics.impact(.light)
                 onTap()
             }
             .onLongPressGesture(minimumDuration: 0.45) {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                Haptics.impact(.medium)
                 onLongPress()
             }
             .padding(.trailing, 20)
@@ -769,7 +769,7 @@ struct MempMoveSheet: View {
     private func row(name: String, symbol: String, color: Color, folderID: UUID?) -> some View {
         Button {
             store.move(request.notes, to: folderID)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.notify(.success)
             onDone()
             dismiss()
         } label: {
@@ -782,37 +782,6 @@ struct MempMoveSheet: View {
                 if let current, current == folderID {
                     Image(systemName: "checkmark")
                         .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-}
-
-// MARK: - ウィジェット
-
-/// ウィジェットタブ用：最近のメモを3件。
-struct MempWidget: View {
-    @ObservedObject private var store = MempStore.shared
-
-    var body: some View {
-        let recent = store.notes.sorted { $0.modified > $1.modified }.prefix(3)
-        if recent.isEmpty {
-            Text("まだメモがありません")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            VStack(spacing: 6) {
-                ForEach(Array(recent)) { note in
-                    HStack {
-                        Text(note.locked ? "🔒 " + note.title : note.title)
-                            .fontWeight(.semibold)
-                            .lineLimit(1)
-                        Spacer()
-                        Text(MempDate.short(note.modified))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
         }

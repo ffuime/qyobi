@@ -424,7 +424,7 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
             MempText.restyle(newLine, range: content)
         }
         replace(line, with: newLine, select: tv.selectedRange)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.impact(.light)
     }
 
     // MARK: - 選択範囲の表示
@@ -552,7 +552,7 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
             guard tabs != p.tabs else { return nil }
             return String(repeating: "\t", count: tabs) + MempText.markerString(p)
         }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.impact(.light)
     }
 
     /// リストにする。選んだ行がすべて同じリストなら外す。
@@ -563,7 +563,7 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
             let tabs = String(repeating: "\t", count: p.tabs)
             return all ? tabs : tabs + kind.marker(i + 1)
         }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.impact(.light)
     }
 
     /// 今の行（選んだ行）を1つぶん上（-1）か下（1）へ動かす。
@@ -614,7 +614,7 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
         }
         renumberLists()
         applyDecorations()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.impact(.light)
     }
 
     // MARK: - 書式
@@ -778,7 +778,7 @@ final class MempEditorController: NSObject, ObservableObject, UITextViewDelegate
     func copyMarkdown() {
         guard let tv = textView else { return }
         UIPasteboard.general.string = MempText.markdown(tv.attributedText)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Haptics.notify(.success)
     }
 
     func find() {

@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - ツールバー
 
-/// アプリタブ・ウィジェットタブの「並び替え」「選択」のモードと、選んでいるアプリ。タブごとに1つ持つ。
+/// ホームの「並び替え」「選択」のモードと、選んでいるアプリ。
 final class PortalSelection: ObservableObject {
     @Published var mode: HomeMode = .normal {
         didSet { if mode != oldValue { selection = [] } }
@@ -15,11 +15,9 @@ final class PortalSelection: ObservableObject {
 }
 
 /// 右上の「並び替え／★」「選択」「設定」をまとめたツールバーのグループ。
-/// アプリタブとウィジェットタブで共通。トップの共通のナビゲーションバーに出す。
+/// ホームのナビゲーションバーに出す。
 struct PortalToolbar: ViewModifier {
     @ObservedObject var state: PortalSelection
-    /// 検索タブではボタンを出さない
-    let visible: Bool
     let onFavorite: (Bool) -> Void
     let onSettings: () -> Void
 
@@ -30,7 +28,7 @@ struct PortalToolbar: ViewModifier {
         content.toolbar {
             // iOS 26では1つのグループが1つのガラスにまとまる
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if visible { buttons }
+                buttons
             }
         }
     }

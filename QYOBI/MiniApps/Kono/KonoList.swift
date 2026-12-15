@@ -79,6 +79,10 @@ struct KonoPage: View {
                 }
             }
         }
+        // 上の余白は topInset だけにする。ページごとに安全領域が足されて、
+        // 最初のToDoの位置がタブのすぐ下になったり大きく下がったりするのを防ぐ。
+        // （シートの中の一覧は topInset が 0 で、標準の余白に任せる）
+        .ignoresSafeArea(.container, edges: topInset > 0 ? .top : [])
         .sheet(item: $moving) { todo in
             KonoMoveSheet(todo: todo)
         }
@@ -244,7 +248,7 @@ struct KonoRow: View {
         }
         .buttonStyle(.plain)
         .disabled(text.isEmpty && !checked)
-        .sensoryFeedback(.impact(weight: .light), trigger: checked)
+        .qyobiHaptic(.impact(weight: .light), trigger: checked)
     }
 
     private var title: some View {

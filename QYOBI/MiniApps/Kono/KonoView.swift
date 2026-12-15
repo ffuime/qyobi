@@ -78,7 +78,7 @@ struct KonoView: View {
         } message: {
             Text("中のToDoはカテゴリなしになります。")
         }
-        .sensoryFeedback(.selection, trigger: selection)
+        .qyobiHaptic(.selection, trigger: selection)
     }
 
     /// 絞り込み：タグ・優先順位・緊急・期限。いくつでも同時に選べる。
@@ -372,7 +372,7 @@ struct KonoFinishedSheet: View {
             } message: {
                 Text("「\(store.name(of: selection))」の実行済み\(store.finishedCount(selection))件を削除します。")
             }
-            .sensoryFeedback(.selection, trigger: selection)
+            .qyobiHaptic(.selection, trigger: selection)
         }
     }
 
@@ -505,42 +505,5 @@ struct KonoCategoryEditor: View {
         category.color = color
         store.upsert(category)
         dismiss()
-    }
-}
-
-// MARK: - ウィジェット
-
-struct KonoWidget: View {
-    @ObservedObject private var store = KonoStore.shared
-
-    var body: some View {
-        let items = store.open(in: .all).filter { !$0.done && !$0.text.isEmpty }
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("未完了")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(items.count)件")
-                    .font(.title3.weight(.bold))
-                    .monospacedDigit()
-            }
-            if items.isEmpty {
-                Text("ToDoはありません")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(items.prefix(3)) { todo in
-                    HStack(spacing: 8) {
-                        Image(systemName: "circle")
-                            .font(.caption)
-                            .foregroundStyle(Color(konoHex: store.category(todo.categoryID)?.color ?? KonoStore.brand))
-                        Text(todo.text)
-                            .font(.subheadline)
-                            .lineLimit(1)
-                    }
-                }
-            }
-        }
     }
 }

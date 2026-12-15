@@ -32,7 +32,7 @@ struct SutionView: View {
         .sheet(item: $editing) { target in
             SutionEditor(target: target)
         }
-        .qyobiDestination(item: $showHistory) { _ in
+        .navigationDestination(item: $showHistory) { _ in
             SutionHistoryView()
         }
     }
@@ -296,7 +296,7 @@ struct SutionCalendarTab: View {
                     .padding(.bottom, 100)
             }
         }
-        .sensoryFeedback(.selection, trigger: page)
+        .qyobiHaptic(.selection, trigger: page)
     }
 
     private func header(_ month: Date) -> some View {
@@ -484,48 +484,5 @@ struct SutionHistoryView: View {
         }
         .navigationTitle("記録")
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-// MARK: - ウィジェット
-
-struct SutionWidget: View {
-    @ObservedObject private var store = SutionStore.shared
-
-    var body: some View {
-        let total = store.payments(inMonthOf: Date()).reduce(0) { $0 + $1.subscription.price }
-        let next = store.subscriptions
-            .compactMap { sub in sub.nextPayment().map { (sub, $0) } }
-            .min { $0.1 < $1.1 }
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("今月の支払い")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(SutionMoney.yen(total))
-                    .font(.title3.weight(.bold))
-                    .monospacedDigit()
-            }
-            if let next {
-                let sub = next.0
-                let date = next.1
-                HStack(spacing: 8) {
-                    SutionIconView(icon: sub.icon, name: sub.name, size: 22)
-                    Text("次の更新：\(sub.name)")
-                        .lineLimit(1)
-                    Spacer()
-                    Text("\(SutionDate.short(date))  \(SutionMoney.yen(sub.price))")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                .font(.subheadline)
-            } else {
-                Text("まだサブスクがありません")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-        }
     }
 }

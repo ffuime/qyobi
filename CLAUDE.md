@@ -16,9 +16,11 @@ PCがなくても（claude.ai/code のクラウドセッションなどから）
 
 - SwiftUI、iOS 18以上（Xcode 26 SDK。iOS 26のLiquid Glassは `#available(iOS 26, *)` で分ける）
 - XcodeGen：`project.yml` からプロジェクトとInfo.plistを作る（どちらもgitに入れない）。権限の説明文などは `project.yml` の `info.properties` に書く
-- `QYOBI/App` 起動とタブ、`QYOBI/Portal` ホーム・ウィジェット・検索・設定、`QYOBI/MiniApps/<アプリ>` 各ミニアプリ
-- アプリを足すとき：`QYOBI/Portal/MiniApp.swift` の `MiniAppRegistry` に1件と、`destination(for:)`・`widget(for:)` に画面を追加。アイコンは `Assets.xcassets/<名前>Icon.imageset`
-- いちばん外側はUIKitの `UINavigationController`（`QYOBI/App/RootNavigator.swift`、`AppRouter.path` と同期）。バーは1本でトップとアプリが共有する。一番下がタブ（`RootView`。タイトルとツールバー（`PortalToolbar`）をタブに合わせて出す。各タブはNavigationStackを持たない。例外は検索タブで、検索欄のために自分のNavigationStackを持ち、そのあいだ共通のバーは隠す）。アプリは `MiniAppHostingController` としてpushし、タブバーごと覆う。タブバーは隠さない。アプリは自分のNavigationStackを持たず、中の遷移は `qyobiDestination(item:)`（`navigationDestination` は使えない）、閉じるのは `qyobiNavigator.pop()`。左端スワイプで戻る
+- `QYOBI/App` 起動、`QYOBI/Portal` ホーム（検索・設定を含む）、`QYOBI/MiniApps/<アプリ>` 各ミニアプリ
+- アプリを足すとき：`QYOBI/Portal/MiniApp.swift` の `MiniAppRegistry` に1件と、`destination(for:)` に画面を追加。アイコンは `Assets.xcassets/<名前>Icon.imageset`
+- タブはない。ホーム（`QYOBI/Portal/HomeView.swift`）が SwiftUI の `NavigationStack(path: $router.path)`（`QYOBI/App/QYOBIApp.swift`）の一番下で、アプリは `navigationDestination(for: String.self)` でpushして開く。戻るボタン・左端スワイプは標準。アプリは自分のNavigationStackを持たない。アプリの中の遷移は標準の `navigationDestination(item:)`、閉じるのは `dismiss`。検索はホームの `.searchable`
+- 触覚フィードバックは `Haptics`（`QYOBI/Portal/Haptics.swift`）経由で鳴らす（設定でオフにできるため）。SwiftUIでは `qyobiHaptic`（`sensoryFeedback` の代わり）。`UIImpactFeedbackGenerator` などを直接使わない
+- ホームの長押しメニューはアイコンだけに付ける
 - 各アプリの設定はそのアプリの中に置く
 
 ## UIの好み

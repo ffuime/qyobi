@@ -105,7 +105,7 @@ struct FliculView: View {
                 .contentShape(Rectangle())
                 .onLongPressGesture(minimumDuration: 0.5) {
                     withAnimation(.snappy) { model.clear() }
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    Haptics.notify(.success)
                 }
                 .accessibilityAction(named: "クリア") { model.clear() }
                 .accessibilityAction(named: "1文字消す") { model.backspace() }
@@ -169,13 +169,13 @@ struct FliculView: View {
         let before = model.cursor
         model.moveCursor(to: position)
         if model.cursor != before {
-            UISelectionFeedbackGenerator().selectionChanged()
+            Haptics.selection()
         }
     }
 
     private func backspace() {
         model.backspace()
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+        Haptics.impact(.rigid)
     }
 
     /// 上から 123 / 456 / 789 / 0(2つ分) .　ボタンは正方形で、左右に余白ができる。
@@ -244,7 +244,7 @@ struct FliculView: View {
                 let next = min(max(start - value.translation.width / width, 0), 1)
                 // 開く／閉じるの境目をまたいだら軽く知らせる
                 if (sidebarProgress < 0.5) != (next < 0.5) {
-                    UISelectionFeedbackGenerator().selectionChanged()
+                    Haptics.selection()
                 }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
@@ -261,7 +261,7 @@ struct FliculView: View {
     private func setSidebar(open: Bool) {
         if open != isSidebarOpen {
             isSidebarOpen = open
-            UIImpactFeedbackGenerator(style: open ? .medium : .light).impactOccurred()
+            Haptics.impact(open ? .medium : .light)
         }
         withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
             sidebarProgress = open ? 1 : 0
@@ -345,39 +345,6 @@ private struct FliculSidebar: View {
         }
         .confirmationDialog("履歴をすべて消去しますか？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("消去", role: .destructive) { model.clearHistory() }
-        }
-    }
-}
-
-// MARK: - ウィジェット
-
-/// ウィジェットタブ用：最近の計算を3件表示する。
-struct FliculWidget: View {
-    @AppStorage(FliculStorage.historyKey) private var historyData = Data()
-
-    var body: some View {
-        let entries = Array(FliculStorage.decodeHistory(historyData).prefix(3))
-        if entries.isEmpty {
-            Text("まだ計算していません")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            VStack(spacing: 6) {
-                ForEach(entries) { entry in
-                    HStack {
-                        Text(entry.expression)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.head)
-                        Spacer()
-                        Text(entry.result)
-                            .fontWeight(.semibold)
-                            .lineLimit(1)
-                    }
-                    .font(.subheadline)
-                }
-            }
         }
     }
 }

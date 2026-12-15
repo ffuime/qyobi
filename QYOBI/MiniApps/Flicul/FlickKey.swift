@@ -133,7 +133,7 @@ struct FlickKey: View {
                 if distance > cancelDistance {
                     if !isCancelled {
                         isCancelled = true
-                        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                        Haptics.impact(.soft)
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) {
                             direction = nil
                             bubbleOffset = .zero
@@ -145,7 +145,7 @@ struct FlickKey: View {
 
                 if distance > threshold, flicks[dir] != nil {
                     if direction != dir {
-                        UISelectionFeedbackGenerator().selectionChanged()
+                        Haptics.selection()
                     }
                     let along = dir.unit.width * t.width + dir.unit.height * t.height
                     let travel = min(max(along, 0), maxTravel)
@@ -167,13 +167,13 @@ struct FlickKey: View {
                 if !isCancelled {
                     if let dir = direction, let symbol = flicks[dir] {
                         onInput(symbol)
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        Haptics.impact(.light)
                     } else if isLeftSwipe, flicks[.left] == nil, let onSwipeLeft {
                         onSwipeLeft()
-                        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                        Haptics.impact(.rigid)
                     } else if distance < 44 {
                         onInput(label)
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        Haptics.impact(.light)
                     }
                 }
                 isPressed = false

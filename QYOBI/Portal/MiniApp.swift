@@ -14,7 +14,7 @@ struct MiniApp: Identifiable, Hashable {
     let keywords: [String]
 }
 
-/// アプリを増やすときはここに1件足し、`destination(for:)` と `widget(for:)` に画面を追加する。
+/// アプリを増やすときはここに1件足し、`destination(for:)` に画面を追加する。
 /// `id` はディープリンク（qyobi://<id>）にも使われる。アプリの設定はそのアプリの中に置く。
 enum MiniAppRegistry {
     static let all: [MiniApp] = [
@@ -61,23 +61,6 @@ enum MiniAppRegistry {
             KonoView()
         default:
             ContentUnavailableView("アプリが見つかりません", systemImage: "questionmark.app")
-        }
-    }
-
-    /// ウィジェットタブに出す要約。
-    @ViewBuilder
-    static func widget(for id: String) -> some View {
-        switch id {
-        case "flicul":
-            FliculWidget()
-        case "memp":
-            MempWidget()
-        case "sution":
-            SutionWidget()
-        case "kono":
-            KonoWidget()
-        default:
-            EmptyView()
         }
     }
 }

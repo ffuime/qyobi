@@ -16,18 +16,17 @@ Xcodeプロジェクトは [XcodeGen](https://github.com/yonaskolb/XcodeGen) で
 ## アプリを追加するには
 
 1. `QYOBI/MiniApps/` に画面を作る
-2. `QYOBI/Portal/MiniApp.swift` の `MiniAppRegistry.all` に1件追加し、`destination(for:)` と `widget(for:)` に画面をつなぐ。アプリの設定はそのアプリの中に置く
+2. `QYOBI/Portal/MiniApp.swift` の `MiniAppRegistry.all` に1件追加し、`destination(for:)` に画面をつなぐ。アプリの設定はそのアプリの中に置く
 
 ## ディープリンク
 
 | URL | 動作 |
 | --- | --- |
-| `qyobi://` | アプリタブのトップ |
+| `qyobi://` | ホーム |
 | `qyobi://<アプリid>` | そのアプリを開く（`qyobi://flicul`） |
-| `qyobi://widgets` | ウィジェットタブ |
-| `qyobi://search?q=語句` | 検索タブを語句入りで開く |
+| `qyobi://search?q=語句` | ホームを検索語句入りで開く |
 
-ホームのアイコン長押し →「リンクをコピー」でも取得できる。
+ホームのアイコン長押し →「リンクをコピー」、または 設定 →「リンク一覧」でも取得できる。
 
 ## 入っているアプリ
 
@@ -44,7 +43,14 @@ Xcodeプロジェクトは [XcodeGen](https://github.com/yonaskolb/XcodeGen) で
 
 ## 画面遷移
 
-いちばん外側はUIKitのナビゲーション（`RootNavigator`）で、ナビゲーションバーは1本だけ。アプリはタブとタブバーの上に標準のpush遷移で重なる（重なり順は下から トップ → タブバー → アプリ）。タブバーは隠さず、トップと一緒にスライドしてアプリに覆われる。バーはトップとアプリで共通で、遷移ではボタンだけが入れ替わる。トップのタイトル・ツールバーは `RootView` がタブに合わせて出し（検索タブだけは自分のNavigationStackで検索欄を出し、そのあいだ共通のバーは隠す）、アプリは `.toolbar` で足す。アプリの中で画面を進めるときは `navigationDestination` ではなく `qyobiDestination` を使う。「<」ボタンは出さず、左端からのスワイプだけで戻る（iOS 26の画面のどこからでも戻るスワイプは止めている）
+タブはなく、ホーム（`HomeView`）が `NavigationStack` の一番下。アプリは `AppRouter.path` に積んで、標準のpush遷移で開く。戻るボタンも左端スワイプも標準のもの。アプリは自分のNavigationStackを持たず、ツールバーは `.toolbar` で足す。アプリの中で画面を進めるときは標準の `navigationDestination(item:)`、閉じるときは `dismiss`。検索はホームの検索欄（`.searchable`）。
+
+## 設定（ホーム右上の歯車）
+
+- テーマ：システム・ライト・ダーク
+- ホーム：列の数（3〜5）、アプリ名の表示、表示するアプリ（隠したアプリはホームと検索に出ず、お気に入りからも外れる。リンクでは開ける）
+- 操作：触覚フィードバック（アプリ全体）、起動時に前回のアプリを開く
+- その他：リンク一覧、並び順のリセット、お気に入りをすべて外す、このアプリについて
 
 ## Memp（シンプルメモ）
 
