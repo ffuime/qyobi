@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct QYOBIApp: App {
+    @UIApplicationDelegateAdaptor(QYOBIAppDelegate.self) private var appDelegate
     @StateObject private var store = PortalStore()
     @StateObject private var router = AppRouter()
     @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .system
