@@ -48,6 +48,12 @@ enum MiniAppRegistry {
             icon: .image("PrezoIcon"),
             keywords: ["prezo", "pdf", "slide", "presentation", "スライド", "プレゼン", "発表", "資料"]
         ),
+        MiniApp(
+            id: "wisheep",
+            name: "Wisheep",
+            icon: .image("WisheepIcon"),
+            keywords: ["wisheep", "wish", "ほしいもの", "欲しいもの", "ウィッシュ", "リスト", "買い物", "購入"]
+        ),
     ]
 
     static func app(_ id: String) -> MiniApp? {
@@ -67,6 +73,8 @@ enum MiniAppRegistry {
             KonoView()
         case "prezo":
             PrezoView()
+        case "wisheep":
+            WisheepView()
         default:
             ContentUnavailableView("アプリが見つかりません", systemImage: "questionmark.app")
         }
