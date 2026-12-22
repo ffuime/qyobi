@@ -192,7 +192,8 @@ enum LRCLIB {
         var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
         components?.queryItems = items
         // URLQueryItemは「+」をそのまま残すが、サーバーは空白と読む
-        components?.percentEncodedQuery = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        let query = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        components?.percentEncodedQuery = query
         guard let url = components?.url else { return nil }
         guard let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 15)),
               let http = response as? HTTPURLResponse else { throw Failure.network }
