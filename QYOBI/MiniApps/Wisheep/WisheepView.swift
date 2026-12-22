@@ -159,7 +159,8 @@ struct WisheepView: View {
         Button { editing = .new } label: {
             Image(systemName: "plus")
                 .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(Color.wisheepInk)
+                // 白黒のボタン：ライトは黒地に白、ダークは白地に黒
+                .foregroundStyle(Color(.systemBackground))
                 .frame(width: 62, height: 62)
                 .modifier(WisheepFABBackground())
                 .contentShape(Circle())
@@ -175,10 +176,10 @@ struct WisheepView: View {
 private struct WisheepFABBackground: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.glassEffect(.regular.tint(.wisheep).interactive(), in: .circle)
+            content.glassEffect(.regular.tint(.primary).interactive(), in: .circle)
         } else {
             content
-                .background(Circle().fill(Color.wisheep))
+                .background(Circle().fill(Color.primary))
                 .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
         }
     }

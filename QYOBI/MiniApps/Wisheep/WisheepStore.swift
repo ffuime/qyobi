@@ -4,8 +4,6 @@ import UIKit
 extension Color {
     /// Wisheepのブランドカラー（アイコンのクリップボードの青 #A3BFF2）
     static let wisheep = Color(red: 0xA3 / 255, green: 0xBF / 255, blue: 0xF2 / 255)
-    /// ひつじの線の色 #5F5555。青の上にのせる記号に使う（白だと薄くて見えにくい）
-    static let wisheepInk = Color(red: 0x5F / 255, green: 0x55 / 255, blue: 0x55 / 255)
 }
 
 // MARK: - データ
