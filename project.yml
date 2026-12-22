@@ -21,6 +21,7 @@ targets:
             CFBundleURLSchemes:
               - qyobi
         NSCameraUsageDescription: 写真を撮ったり書類をスキャンしたりして、メモに添付するために使います。
+        NSAppleMusicUsageDescription: Goで再生中の曲と歌詞を表示し、再生・一時停止・曲送り・シャッフルを操作するために使います。
         NSFaceIDUsageDescription: ロックしたメモを開くために使います。
     settings:
       base:

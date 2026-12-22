@@ -39,3 +39,4 @@ PCがなくても（claude.ai/code のクラウドセッションなどから）
 - Kono（`MiniApps/Kono`）：ToDo。ブランドカラー #E26239。チェックしたものは3秒間 `KonoStore.lingering` でもとのリストに残す（もう一度押すと取り消し）。サブタスクは `parentID` を持つ同じ `KonoTodo`。古いデータも読めるよう `KonoTodo` は `decodeIfPresent` で読む（項目を足したらそこにも足す）
 - Prezo（`MiniApps/Prezo`）：PDFを取り込んでスライドとして再生。ブランドカラー #6A5AE0。PDFは `Documents/Prezo` にコピーし、一覧は `decks.json`。再生はフルスクリーンで横向き。アプリは縦固定で、向きは `OrientationLock`（`QYOBI/App/Orientation.swift`）で切り替える（Info.plistは縦横どちらも許可）
 - Wisheep（`MiniApps/Wisheep`）：ほしいものリスト。ブランドカラー #A3BFF2（＋ボタンは白黒）。`purchasedAt` が入っていれば購入済み。データは `Documents/Wisheep/wisheep.json`、画像は `images` にJPEG。Amazon・楽天の取り込みは公式APIではなく、`WisheepBrowser` のWKWebViewで開いた商品ページをJavaScript（`script`）で読む。`WisheepItem` も `decodeIfPresent` で読む
+- Go（`MiniApps/Go`）：プリセットの次の時刻まであと何分何秒。色は白黒。`ffuime/withdays`（`pokeloot-merge` ブランチ）のGoから移したもの。長押しでプリセット、上下スワイプで明るさ、左右スワイプで曲送り。再生中の曲は `GoMusic`（`MPMusicPlayerController.systemMusicPlayer`）、歌詞は `LRCLIB`（結果はCachesに残す）
