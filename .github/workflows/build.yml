@@ -25,6 +25,10 @@ jobs:
           MAJOR=$(xcodebuild -version | head -1 | sed -E 's/Xcode ([0-9]+).*/\1/')
           if [ "$MAJOR" -lt 26 ]; then echo "::error::Xcode 26 以上が必要です（$MAJOR）"; ls -d /Applications/Xcode_*.app; exit 1; fi
 
+      # Xcode 26 はMetalのコンパイラが別配布（Sutionの紙がめくれる動きで使う）
+      - name: Download Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
       - name: Generate Xcode project
         run: |
           brew install xcodegen

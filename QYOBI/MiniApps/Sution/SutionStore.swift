@@ -210,8 +210,14 @@ final class SutionStore: ObservableObject {
         }
     }
 
+    /// ファイル名は毎回新しく付けるので、一度読んだものは使い回せる
+    private let iconCache = NSCache<NSString, UIImage>()
+
     func iconImage(_ file: String) -> UIImage? {
-        UIImage(contentsOfFile: iconsURL.appendingPathComponent(file).path)
+        if let cached = iconCache.object(forKey: file as NSString) { return cached }
+        guard let image = UIImage(contentsOfFile: iconsURL.appendingPathComponent(file).path) else { return nil }
+        iconCache.setObject(image, forKey: file as NSString)
+        return image
     }
 
     // MARK: 集計
@@ -245,6 +251,32 @@ enum SutionDate {
         let start = cal.date(from: cal.dateComponents([.year, .month], from: day)) ?? day
         let end = cal.date(byAdding: .month, value: 1, to: start) ?? day
         return (start, end)
+    }
+
+    /// 今月から `offset` ヶ月ずれた月の1日
+    static func month(_ offset: Int) -> Date {
+        let start = monthRange(of: Date()).start
+        return Calendar.current.date(byAdding: .month, value: offset, to: start) ?? start
+    }
+
+    /// 12月18日
+    static func monthDay(_ day: Date) -> String {
+        let c = Calendar.current.dateComponents([.month, .day], from: day)
+        return "\(c.month ?? 0)月\(c.day ?? 0)日"
+    }
+
+    /// 「明日 12月18日」「月曜日 12月21日」
+    static func relative(_ day: Date) -> String {
+        let cal = Calendar.current
+        let prefix: String
+        if cal.isDateInToday(day) {
+            prefix = "今日"
+        } else if cal.isDateInTomorrow(day) {
+            prefix = "明日"
+        } else {
+            prefix = ["日", "月", "火", "水", "木", "金", "土"][cal.component(.weekday, from: day) - 1] + "曜日"
+        }
+        return prefix + " " + monthDay(day)
     }
 
     static func monthTitle(_ day: Date) -> String {
